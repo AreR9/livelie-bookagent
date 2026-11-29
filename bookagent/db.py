@@ -1,3 +1,5 @@
+import hashlib
+import os
 import sqlite3
 from contextlib import contextmanager
 from . import config
@@ -11,7 +13,9 @@ ESTADOS = {
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS usuarios (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    nombre TEXT NOT NULL UNIQUE
+    nombre TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL DEFAULT '',
+    salt TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS libros (
@@ -55,22 +59,109 @@ def conexion():
 def init_db():
     with conexion() as con:
         con.executescript(SCHEMA)
-        columnas = {
+        cols_usr = {
+            row["name"]
+            for row in con.execute("PRAGMA table_info(usuarios)").fetchall()
+        }
+        if "password_hash" not in cols_usr:
+            con.execute(
+                "ALTER TABLE usuarios ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''"
+            )
+        if "salt" not in cols_usr:
+            con.execute(
+                "ALTER TABLE usuarios ADD COLUMN salt TEXT NOT NULL DEFAULT ''"
+            )
+
+        cols_est = {
             row["name"]
             for row in con.execute("PRAGMA table_info(estanterias)").fetchall()
         }
-        if "pagina_actual" not in columnas:
+        if "pagina_actual" not in cols_est:
             con.execute(
                 "ALTER TABLE estanterias ADD COLUMN pagina_actual INTEGER NOT NULL DEFAULT 0"
             )
-        if "paginas_total" not in columnas:
+        if "paginas_total" not in cols_est:
             con.execute(
                 "ALTER TABLE estanterias ADD COLUMN paginas_total INTEGER NOT NULL DEFAULT 300"
             )
-        if "nota_lectura" not in columnas:
+        if "nota_lectura" not in cols_est:
             con.execute(
                 "ALTER TABLE estanterias ADD COLUMN nota_lectura TEXT NOT NULL DEFAULT ''"
             )
+
+
+def _hash_password(password: str, salt_hex: str) -> str:
+    dk = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        bytes.fromhex(salt_hex),
+        120_000,
+    )
+    return dk.hex()
+
+
+def registrar_usuario(nombre: str, password: str):
+    nombre_limpio = nombre.strip()
+    if len(nombre_limpio) < 2:
+        return False, "El nombre de usuario debe tener al menos 2 caracteres."
+    if len(password) < 4:
+        return False, "La contraseña debe tener al menos 4 caracteres."
+
+    init_db()
+    with conexion() as con:
+        existente = con.execute(
+            "SELECT id, password_hash FROM usuarios WHERE LOWER(nombre) = LOWER(?)",
+            (nombre_limpio,),
+        ).fetchone()
+
+        salt_hex = os.urandom(16).hex()
+        pwd_hash = _hash_password(password, salt_hex)
+
+        if existente:
+            if not existente["password_hash"]:
+                con.execute(
+                    "UPDATE usuarios SET password_hash = ?, salt = ? WHERE id = ?",
+                    (pwd_hash, salt_hex, existente["id"]),
+                )
+                return True, "Contraseña configurada para tu estantería existente."
+            return False, "Ese nombre de lectora ya está registrado. Inicia sesión."
+
+        con.execute(
+            "INSERT INTO usuarios (nombre, password_hash, salt) VALUES (?, ?, ?)",
+            (nombre_limpio, pwd_hash, salt_hex),
+        )
+        return True, "Cuenta creada con éxito."
+
+
+def autenticar_usuario(nombre: str, password: str):
+    nombre_limpio = nombre.strip()
+    if not nombre_limpio or not password:
+        return False, "", "Ingresa tu usuario y contraseña."
+
+    init_db()
+    with conexion() as con:
+        fila = con.execute(
+            "SELECT id, nombre, password_hash, salt FROM usuarios WHERE LOWER(nombre) = LOWER(?)",
+            (nombre_limpio,),
+        ).fetchone()
+
+        if not fila:
+            return False, "", "No existe una cuenta con ese nombre. Regístrate primero."
+
+        if not fila["password_hash"]:
+            salt_hex = os.urandom(16).hex()
+            pwd_hash = _hash_password(password, salt_hex)
+            con.execute(
+                "UPDATE usuarios SET password_hash = ?, salt = ? WHERE id = ?",
+                (pwd_hash, salt_hex, fila["id"]),
+            )
+            return True, fila["nombre"], "Contraseña vinculada a tu cuenta."
+
+        esperado = _hash_password(password, fila["salt"])
+        if esperado != fila["password_hash"]:
+            return False, "", "Contraseña incorrecta."
+
+        return True, fila["nombre"], "Bienvenida de nuevo."
 
 
 def obtener_o_crear_usuario(nombre):
