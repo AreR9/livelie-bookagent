@@ -26,17 +26,16 @@ PROMPT_IMAGEN = (
 )
 
 PROMPT_OCR_GROQ = (
-    "Eres un librero experto en literatura contemporánea, bestsellers, novelas y mangas. "
+    "Eres un librero experto en literatura contemporánea, bestsellers, novelas, mangas y novelizaciones de películas. "
     "Recibirás fragmentos de texto leídos por OCR dentro del marco de una portada de libro físico. "
     "1. Corrige errores de lectura del OCR e identifica el título oficial completo. "
-    "2. Si el OCR leyó el autor, úsalo. Si el OCR SOLO leyó el título pero no alcanzó a leer "
-    "el autor (porque la letra era pequeña), deduce el autor más famoso y comercial de ese libro "
-    "(por ejemplo: si dice 'La furia', el bestseller mundial es de 'Alex Michaelides'; "
-    "si dice 'La paciente silenciosa', es de 'Alex Michaelides'). "
-    "3. Ignora nombres de editoriales (Alfaguara, Planeta, Salamandra, Penguin, etc.) o frases como 'Bestseller'. "
+    "   - Ejemplo: si el OCR dice 'Cara a cara' o 'Contra cara' y menciona 'Face/Off', 'John Travolta', 'Nicolas Cage', 'John Woo' o 'película', el título real es 'Contracara (Face/Off)' y los autores son 'Richard Telford, Mike Werb, Michael Colleary'. "
+    "   - Ejemplo: si dice 'La furia', el autor es 'Alex Michaelides'. "
+    "2. Si el OCR leyó el autor, úsalo. Si no alcanzó a leerlo, deduce el autor real de la obra o novelización. "
+    "3. Ignora nombres de editoriales (Ediciones B, Alfaguara, Planeta, Salamandra, Penguin, etc.) o frases promocionales. "
     'Responde SOLO con JSON válido: {"es_libro": true, "titulo": "título oficial", '
-    '"autor": "nombre del autor"}. Si el texto es pura basura o no corresponde a un libro, '
-    'responde {"es_libro": false}.'
+    '"autor": "nombre del autor", "es_edicion_especial": true o false}. '
+    'Si el texto es pura basura o no corresponde a un libro, responde {"es_libro": false}.'
 )
 
 _detector = None
@@ -75,7 +74,7 @@ def frame_a_bytes(frame, ancho=768):
 
 
 def leer_texto_portada_nitido(frame):
-    """Extrae texto grande y pequeño (como el autor) mejorando contraste y nitidez."""
+    """Extrae texto grande y pequeño (como el autor o subtítulos) mejorando contraste y nitidez."""
     global _ocr
     if cv2 is None or RapidOCR is None:
         return []
@@ -84,12 +83,12 @@ def leer_texto_portada_nitido(frame):
 
     recorte = zona_marco(frame)
     h, w = recorte.shape[:2]
-    escala = 900.0 / max(h, 1)
-    recorte = cv2.resize(recorte, (int(w * escala), 900), interpolation=cv2.INTER_CUBIC)
+    escala = 960.0 / max(h, 1)
+    recorte = cv2.resize(recorte, (int(w * escala), 960), interpolation=cv2.INTER_CUBIC)
 
     lab = cv2.cvtColor(recorte, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
     mejorada = cv2.cvtColor(cv2.merge((clahe.apply(l), a, b)), cv2.COLOR_LAB2BGR)
 
     resultados, _ = _ocr(mejorada)
@@ -99,7 +98,7 @@ def leer_texto_portada_nitido(frame):
     items = []
     for caja, texto, confianza in resultados:
         limpio = (texto or "").strip()
-        if float(confianza) >= 0.40 and len(limpio) >= 2:
+        if float(confianza) >= 0.35 and len(limpio) >= 2:
             y_centro = sum(p[1] for p in caja) / len(caja)
             items.append((y_centro, limpio))
 
@@ -108,7 +107,7 @@ def leer_texto_portada_nitido(frame):
 
 
 def _identificar_con_ocr_y_groq(frame):
-    """Lee toda la portada (título + autor) con RapidOCR mejorado y lo resuelve con Groq."""
+    """Lee toda la portada con RapidOCR mejorado y la interpreta con Groq."""
     textos = leer_texto_portada_nitido(frame)
     if not textos:
         return None

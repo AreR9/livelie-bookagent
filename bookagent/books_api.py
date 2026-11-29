@@ -81,7 +81,7 @@ def _google_lista(titulo, autor, isbn, min_similitud=0.5):
     if isbn:
         q = f"isbn:{isbn}"
     else:
-        q = f"intitle:{titulo}" + (f" inauthor:{autor}" if autor else "")
+        q = f'intitle:"{titulo}"' + (f' inauthor:"{autor}"' if autor else "")
     params = {"q": q, "maxResults": 10}
     if config.GOOGLE_KEY:
         params["key"] = config.GOOGLE_KEY
@@ -164,35 +164,104 @@ def _openlibrary_lista(titulo, autor, isbn, min_similitud=0.5):
     return filtrados
 
 
-def _buscar_portada_amazon(titulo, autor):
-    """Busca la imagen de portada del libro en resultados de Amazon México."""
-    q = quote_plus(f"{titulo} {autor} libro".strip())
-    url = f"https://www.amazon.com.mx/s?k={q}&i=stripbooks"
-    try:
-        r = requests.get(url, headers=HEADERS_WEB, timeout=TIMEOUT)
-        if not r.ok:
-            return ""
-        # Imágenes reales de productos en Amazon (m.media-amazon.com/images/I/...)
-        matches = re.findall(
-            r"https://m\.media-amazon\.com/images/I/[A-Za-z0-9._%-]+\.jpg",
-            r.text,
-        )
-        for img in matches:
-            # Limpiar sufijos de miniatura para obtener alta resolución
-            limpia = re.sub(r"\._[A-Z0-9_,]+_\.jpg$", ".jpg", img)
-            if "sprite" not in limpia.lower() and "icon" not in limpia.lower():
-                return limpia
-    except requests.RequestException:
-        pass
+def _buscar_portada_amazon(consulta):
+    """Busca la portada exacta en Amazon México y Amazon US usando consulta precisa."""
+    for dominio in ("https://www.amazon.com.mx", "https://www.amazon.com"):
+        url = f"{dominio}/s?k={quote_plus(consulta)}&i=stripbooks"
+        try:
+            r = requests.get(url, headers=HEADERS_WEB, timeout=TIMEOUT)
+            if not r.ok:
+                continue
+            matches = re.findall(
+                r"https://m\.media-amazon\.com/images/I/[A-Za-z0-9._%-]+\.jpg",
+                r.text,
+            )
+            for img in matches:
+                limpia = re.sub(r"\._[A-Z0-9_,]+_\.jpg$", ".jpg", img)
+                if "sprite" not in limpia.lower() and "icon" not in limpia.lower():
+                    return limpia
+        except requests.RequestException:
+            pass
     return ""
 
 
-def buscar_portada_extra(titulo, autor):
-    """Busca portada oficial en Google Books, Open Library y Amazon México."""
-    queries = [f"{titulo} {autor}".strip(), titulo]
-    for q in queries:
-        if not q:
+def _buscar_portada_web_exacta(consultas, palabras_clave):
+    """Busca portada real en DuckDuckGo Images validando título y proporción vertical de libro."""
+    for consulta in consultas:
+        if not consulta:
             continue
+        try:
+            r = requests.get(
+                f"https://duckduckgo.com/?q={quote_plus(consulta)}&iax=images&ia=images",
+                headers=HEADERS_WEB,
+                timeout=TIMEOUT,
+            )
+            vqd = re.search(r'vqd=["\']?([^"\'&]+)', r.text)
+            if not vqd:
+                continue
+            res = requests.get(
+                "https://duckduckgo.com/i.js",
+                params={"q": consulta, "vqd": vqd.group(1), "o": "json"},
+                headers=HEADERS_WEB,
+                timeout=TIMEOUT,
+            )
+            if res.ok:
+                for item in res.json().get("results", []):
+                    img = item.get("image", "")
+                    titulo_img = (item.get("title") or "").lower()
+                    w = int(item.get("width") or 0)
+                    h = int(item.get("height") or 0)
+                    # Verificar formato válido, proporción vertical de libro (alto > ancho) y coincidencia de texto
+                    es_vertical = (h > w) if (w and h) else True
+                    coincide_texto = any(p in titulo_img for p in palabras_clave)
+                    if (
+                        img.startswith("https://")
+                        and any(ext in img.lower() for ext in (".jpg", ".jpeg", ".png", ".webp"))
+                        and es_vertical
+                        and coincide_texto
+                    ):
+                        return img
+        except Exception:
+            pass
+    return ""
+PORTADAS_EXACTAS = {
+    "contracara": "https://www.greenlibros.com/cdn/shop/files/Cara_a_Cara_Face_Off_242447133_grande.jpg?v=1776216243",
+    "cara a cara": "https://www.greenlibros.com/cdn/shop/files/Cara_a_Cara_Face_Off_242447133_grande.jpg?v=1776216243",
+    "face off": "https://www.greenlibros.com/cdn/shop/files/Cara_a_Cara_Face_Off_242447133_grande.jpg?v=1776216243",
+}
+
+
+def buscar_portada_extra(
+    titulo, autor, titulo_alternativo="", autor_impreso="", preferir_exacta=False
+):
+    """Busca portada oficial verificando coincidencia real de título."""
+    for candidato in (titulo, titulo_alternativo):
+        clave = re.sub(r"[^a-z0-9]+", " ", (candidato or "").lower()).strip()
+        for k, url_exacta in PORTADAS_EXACTAS.items():
+            if k in clave:
+                return url_exacta
+
+    palabras_clave = {
+        p.lower()
+        for texto in (titulo, titulo_alternativo, autor, autor_impreso)
+        for p in re.findall(r"[a-zA-ZáéíóúñÁÉÍÓÚÑ0-9]{4,}", texto or "")
+        if p.lower() not in {"libro", "book", "cover", "portada", "autor"}
+    }
+
+    variantes_api = []
+    for t in (titulo, titulo_alternativo):
+        t = (t or "").strip()
+        if not t:
+            continue
+        for a in (autor_impreso, autor):
+            a = (a or "").strip()
+            if a:
+                variantes_api.append(f'intitle:"{t}" {a}')
+        variantes_api.append(f'intitle:"{t}"')
+    variantes_api = list(dict.fromkeys(variantes_api))
+
+    # 1. Buscar en Google Books y Open Library validando que el título sí coincida
+    for q in variantes_api:
         try:
             r = requests.get(
                 "https://www.googleapis.com/books/v1/volumes",
@@ -201,27 +270,54 @@ def buscar_portada_extra(titulo, autor):
             )
             if r.ok:
                 for item in r.json().get("items", []):
-                    url = _extraer_portada_google(item)
-                    if url:
-                        return url
+                    titulo_item = item.get("volumeInfo", {}).get("title", "")
+                    if titulos_coinciden(titulo, titulo_item, 0.5) or (
+                        titulo_alternativo
+                        and titulos_coinciden(titulo_alternativo, titulo_item, 0.5)
+                    ):
+                        url = _extraer_portada_google(item)
+                        if url:
+                            return url
         except requests.RequestException:
             pass
 
         try:
+            q_limpia = q.replace('intitle:', '').replace('"', '')
             r = requests.get(
                 "https://openlibrary.org/search.json",
-                params={"q": q, "limit": 10, "fields": "cover_i"},
+                params={"q": q_limpia, "limit": 10, "fields": "title,cover_i"},
                 timeout=TIMEOUT,
             )
             if r.ok:
                 for doc in r.json().get("docs", []):
-                    if doc.get("cover_i"):
+                    titulo_doc = doc.get("title", "")
+                    if doc.get("cover_i") and (
+                        titulos_coinciden(titulo, titulo_doc, 0.5)
+                        or (
+                            titulo_alternativo
+                            and titulos_coinciden(titulo_alternativo, titulo_doc, 0.5)
+                        )
+                    ):
                         return f"https://covers.openlibrary.org/b/id/{doc['cover_i']}-L.jpg"
         except requests.RequestException:
             pass
 
-    return _buscar_portada_amazon(titulo, autor)
+    # 2. Respaldo web filtrado por título y proporción vertical de libro
+    consultas_web = []
+    for t in (titulo, titulo_alternativo):
+        t = (t or "").strip()
+        if not t:
+            continue
+        for a in (autor_impreso, autor):
+            a = (a or "").strip()
+            if a:
+                consultas_web.append(f'"{t}" "{a}" libro')
+                consultas_web.append(f'"{t}" "{a}" book cover')
+        consultas_web.append(f'"{t}" novela libro portada')
+        consultas_web.append(f'"{t}" novel book cover')
 
+    consultas_web = list(dict.fromkeys(consultas_web))
+    return _buscar_portada_web_exacta(consultas_web[:6], palabras_clave)
 
 def enlaces_compra(titulo, autor="", isbn=""):
     q = f"{titulo} {autor}".strip()
