@@ -1,5 +1,6 @@
 import base64
 import html
+import json
 import random
 import sys
 import time
@@ -16,8 +17,8 @@ import streamlit.components.v1 as components
 from bookagent import LibreriaAgent, books_api, db
 
 st.set_page_config(
-    page_title="LIVÉLIE · Estudio de Lectura",
-    page_icon="♞",
+    page_title="LIVÉLIE · Estudio Literario",
+    page_icon="L",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -32,159 +33,379 @@ FRASES_LECTORES = [
     "Entre página y página siempre cabe un instante de calma.",
 ]
 
-# --- ESTILO MEDIEVAL: NEGRO PROFUNDO, CAFÉ DE MADERA Y ROSA VIVO (ALTO CONTRASTE PARA PROYECTOR) ---
-ESTILO_ESTANTERIA = """
+# --- ESTILO EDITORIAL MINIMALISTA CON NIEBLA CÁLIDA SOBRE VIDEO DE FONDO ---
+ESTILO_MINIMAL = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Alegreya:ital,wght@0,500;0,700;1,500&family=Noto+Sans+Symbols+2&family=Noto+Sans+Egyptian+Hieroglyphs&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
-.fondo-video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; z-index: -2; pointer-events: none; }
-.fondo-capa { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-div[data-testid="stElementContainer"]:has(.fondo-video) { height: 0 !important; margin: 0 !important; }
-html, body { background: #2A1912 !important; }
-.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main { background: transparent !important; }
-.stApp { color: #F6E9DD !important; font-family: 'Alegreya', Georgia, serif !important; }
-header[data-testid="stHeader"] { background: transparent !important; }
-header[data-testid="stHeader"] * { color: #F6E9DD !important; }
-.block-container { max-width: 1100px !important; padding-top: 1.5rem !important; padding-bottom: 3rem !important; }
+:root {
+    --bg-papel: rgba(255, 253, 252, 0.84);
+    --rosa-palo: #C88A8E;
+    --rosa-suave: #F3E5E4;
+    --cacao: #3B2824;
+    --cacao-suave: #694D47;
+    --linea: #E5D2CE;
+}
 
-section[data-testid="stSidebar"] { background: #CBB09E !important; border-right: 1px solid #B8977F !important; }
-section[data-testid="stSidebar"] * { color: #3B2A22 !important; }
-section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] h1, section[data-testid="stSidebar"] h2 { font-family: 'Cormorant Garamond', Georgia, serif !important; }
+html, body {
+    background-color: #F6ECEA !important;
+}
+
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
+    background: transparent !important;
+    color: var(--cacao) !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+
+/* Evita que Streamlit atenúe la pantalla al interactuar */
+[data-stale="true"] {
+    opacity: 1 !important;
+    transition: none !important;
+}
+
+/* Ocultar el iframe auxiliar del video para no dejar espacio en blanco */
+iframe[title="streamlit_components_v1.html"] {
+    height: 0 !important;
+    min-height: 0 !important;
+    border: none !important;
+    position: fixed !important;
+    pointer-events: none !important;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent !important;
+}
+
+.block-container {
+    max-width: 1140px !important;
+    padding-top: 2rem !important;
+    padding-bottom: 4rem !important;
+    background: transparent !important;
+}
+
+section[data-testid="stSidebar"] {
+    background: rgba(249, 240, 238, 0.92) !important;
+    backdrop-filter: blur(10px) !important;
+    border-right: 1px solid var(--linea) !important;
+}
+
+section[data-testid="stSidebar"] * {
+    color: var(--cacao) !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
 
 h1, h2, h3, .stSubheader {
     font-family: 'Cormorant Garamond', Georgia, serif !important;
-    color: #F6E9DD !important; font-weight: 700 !important; letter-spacing: 0.01em !important;
+    color: var(--cacao) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em !important;
 }
-h1 { font-size: 2.6rem !important; }
-h2 { font-size: 2.1rem !important; }
-h3, .stSubheader { font-size: 1.7rem !important; }
 
 p, label, li, .stMarkdown, .stCaption {
-    font-family: 'Alegreya', Georgia, serif !important;
-    font-size: 1.22rem !important; line-height: 1.55 !important; color: #F6E9DD !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 1.05rem !important;
+    line-height: 1.68 !important;
+    color: var(--cacao) !important;
 }
-.stCaption, small { color: #E3C9B8 !important; }
-[class*="st-key-panel"] h1, [class*="st-key-panel"] h2, [class*="st-key-panel"] h3,
-[class*="st-key-panel"] p, [class*="st-key-panel"] label, [class*="st-key-panel"] li,
-div[data-testid="stExpander"] p, div[data-testid="stExpander"] label, div[data-testid="stExpander"] li { color: #3B2A22 !important; }
-[class*="st-key-panel"] .stCaption, [class*="st-key-panel"] small, div[data-testid="stExpander"] .stCaption { color: #6B4E40 !important; }
-.glifo { font-family: 'Noto Sans Symbols 2', 'Noto Sans Egyptian Hieroglyphs', 'Segoe UI Symbol', 'Apple Symbols', serif !important; }
 
-/* PORTADA */
-.portada-reino {
-    min-height: 72vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 1rem; margin: 0 auto; max-width: 900px;
+.stCaption, small {
+    color: var(--cacao-suave) !important;
 }
-.portada-reino.compacta { min-height: auto; padding-bottom: 0.5rem; }
-.orn-linea { font-size: 1.5rem; letter-spacing: 0.7em; color: #E8C9B8; text-shadow: 0 1px 10px rgba(0,0,0,0.5); margin: 0 0 0.8rem 0; }
+
+/* CABECERA MINIMALISTA CENTRADA */
+.hero-minimal {
+    text-align: center;
+    padding: 1.2rem 1rem 2rem 1rem;
+    max-width: 760px;
+    margin: 0 auto;
+}
+
+.kicker-minimal {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #875A57;
+    margin-bottom: 0.45rem;
+}
+
 .titulo-livelie {
-    font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700;
-    font-size: clamp(3.6rem, 9vw, 7rem); letter-spacing: 0.22em; line-height: 1.1;
-    color: #FBEFE4; text-shadow: 0 2px 22px rgba(0, 0, 0, 0.6); margin: 0; padding-left: 0.22em;
-}
-.caballo { font-size: 3.6rem; line-height: 1; color: #F0D3C2; text-shadow: 0 2px 14px rgba(0,0,0,0.55); margin: 0.6rem 0 1.6rem 0; }
-.frase-dinamica {
-    display: grid; align-items: center; min-height: 6.2rem; max-width: 760px; margin: 0 auto;
-    font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600;
-    font-size: 1.9rem; line-height: 1.35; color: #FBEFE4; text-shadow: 0 1px 14px rgba(0,0,0,0.65);
-}
-.frase-item { grid-area: 1 / 1; opacity: 0; animation-name: fraseciclo; animation-iteration-count: infinite; animation-timing-function: linear; }
-@media (prefers-reduced-motion: reduce) { .frase-item:first-child { opacity: 1; animation: none; } }
-.pista-bajar { text-align: center; font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; letter-spacing: 0.3em; color: #E8C9B8; margin: 1rem 0 0.4rem 0; }
-.titulo-seccion {
-    text-align: center; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700;
-    font-size: 2rem; letter-spacing: 0.18em; color: #FBEFE4; text-shadow: 0 1px 12px rgba(0,0,0,0.5); margin: 2rem 0 1.2rem 0;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 600;
+    font-size: clamp(3.2rem, 6vw, 4.9rem);
+    letter-spacing: 0.24em;
+    line-height: 1.1;
+    color: var(--cacao);
+    text-shadow: 0 2px 18px rgba(255, 253, 252, 0.85);
+    margin: 0.2rem 0 1rem 0;
+    padding-left: 0.24em;
 }
 
-/* PÁGINAS INDIVIDUALES */
-.banner-pagina { text-align: center; padding: 0.4rem 0 1rem 0; margin-bottom: 1.4rem; border-bottom: 1px solid rgba(240, 211, 194, 0.5); }
-.orn-mini { font-size: 1.3rem; letter-spacing: 0.6em; color: #E8C9B8; }
-.titulo-pagina { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; font-size: 3rem; letter-spacing: 0.08em; color: #FBEFE4; text-shadow: 0 2px 16px rgba(0,0,0,0.55); margin: 0.2rem 0; }
-.sub-pagina { font-style: italic; font-size: 1.35rem; color: #EBD3C3; }
+.linea-fina {
+    width: 56px;
+    height: 1.5px;
+    background-color: var(--rosa-palo);
+    margin: 0 auto 1.1rem auto;
+}
 
-/* TARJETAS */
+.frase-editorial {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-style: italic;
+    font-weight: 600;
+    font-size: 1.55rem;
+    line-height: 1.45;
+    color: #4F3631;
+    text-shadow: 0 1px 12px rgba(255, 253, 252, 0.9);
+    margin: 0 auto;
+}
+
+/* TARJETAS DE CRISTAL ESMERILADO SUAVE */
 [class*="st-key-panel"] {
-    background: rgba(236, 222, 210, 0.95) !important; border: 1px solid #B8977F !important; border-radius: 10px !important;
-    padding: 1.6rem 1.8rem !important; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35) !important; margin-bottom: 1.4rem !important;
+    background: var(--bg-papel) !important;
+    backdrop-filter: blur(10px) !important;
+    border: 1px solid var(--linea) !important;
+    border-radius: 30px !important;
+    padding: 2.2rem 2.4rem !important;
+    box-shadow: 0 18px 45px rgba(59, 40, 36, 0.08) !important;
+    margin-bottom: 1.8rem !important;
 }
-.repisa-madera { height: 12px; width: 100%; background: #8A6652; border-radius: 3px; margin: 0.6rem 0 1.4rem 0; box-shadow: 0 6px 8px rgba(60, 40, 30, 0.22); }
-.nicho-libro { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0.2rem; transition: transform 0.2s ease; }
-.nicho-libro:hover { transform: translateY(-5px); }
-.nicho-libro img { display: block; margin: 0 auto; border-radius: 6px !important; box-shadow: -4px 8px 14px rgba(60, 40, 30, 0.35); }
-.rol-skill { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; font-size: 1.2rem; color: #5A3A2E; margin: 0.7rem 0 0.2rem 0; }
 
-/* BOTONES */
-.stButton > button, .stLinkButton > a {
-    background: #5A3A2E !important; color: #FAF0E6 !important; border: none !important; border-radius: 8px !important;
-    padding: 0.6rem 1.2rem !important; font-family: 'Cormorant Garamond', Georgia, serif !important;
-    font-size: 1.2rem !important; font-weight: 700 !important; letter-spacing: 0.04em !important;
-    box-shadow: none !important; transition: background 0.2s ease, transform 0.2s ease !important;
+div[data-testid="stForm"] {
+    background: rgba(252, 248, 247, 0.86) !important;
+    border: 1px solid var(--linea) !important;
+    border-radius: 24px !important;
+    padding: 1.3rem 1.5rem !important;
 }
+
+.repisa-minimal {
+    height: 10px;
+    width: 100%;
+    background: linear-gradient(90deg, #E8D5D1 0%, #CFAFA9 50%, #E8D5D1 100%);
+    border-radius: 999px;
+    margin: 1rem 0 1.8rem 0;
+    box-shadow: 0 8px 18px rgba(59, 40, 36, 0.1);
+}
+
+.nicho-libro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 0.3rem;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nicho-libro:hover {
+    transform: translateY(-6px);
+}
+
+.nicho-libro img {
+    display: block;
+    margin: 0 auto;
+    border-radius: 14px !important;
+    box-shadow: 0 14px 28px rgba(59, 40, 36, 0.16);
+}
+
+.rol-skill {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cacao-suave);
+    margin: 0.9rem 0 0.35rem 0;
+}
+
+/* BOTONES PÍLDORA */
+.stButton > button, .stLinkButton > a, div[data-testid="stFormSubmitButton"] > button {
+    background: var(--cacao) !important;
+    color: #FFFDFC !important;
+    border: 1px solid var(--cacao) !important;
+    border-radius: 999px !important;
+    padding: 0.62rem 1.4rem !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.02em !important;
+    box-shadow: 0 6px 16px rgba(59, 40, 36, 0.12) !important;
+    transition: all 0.22s ease !important;
+}
+
 .stButton > button p, .stLinkButton > a p, .stButton > button span, .stLinkButton > a span,
+div[data-testid="stFormSubmitButton"] > button p,
 section[data-testid="stSidebar"] .stButton button * {
-    color: #FAF0E6 !important; font-family: 'Cormorant Garamond', Georgia, serif !important; font-size: 1.2rem !important; font-weight: 700 !important;
+    color: #FFFDFC !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
 }
-.stButton > button:hover, .stLinkButton > a:hover { background: #77503F !important; transform: translateY(-1px) !important; }
-.st-key-tomo_btn_estanteria button { background: #8A5A52 !important; }
-.st-key-tomo_btn_recomendador button { background: #8A6A4A !important; }
-.st-key-tomo_btn_reconocedor button { background: #86606B !important; }
-.st-key-tomo_btn_bitacora button { background: #5A4036 !important; }
+
+.stButton > button:hover, .stLinkButton > a:hover, div[data-testid="stFormSubmitButton"] > button:hover {
+    background: #8F5B5E !important;
+    border-color: #8F5B5E !important;
+    transform: translateY(-1px) !important;
+}
+
+button[kind="secondary"] {
+    background: rgba(250, 243, 242, 0.92) !important;
+    color: var(--cacao) !important;
+    border: 1px solid var(--linea) !important;
+    box-shadow: none !important;
+}
+button[kind="secondary"] p {
+    color: var(--cacao) !important;
+}
+button[kind="secondary"]:hover {
+    background: var(--rosa-suave) !important;
+    border-color: var(--rosa-palo) !important;
+}
+
+.st-key-tomo_btn_estanteria button { background: #8F5B5E !important; border-color: #8F5B5E !important; }
+.st-key-tomo_btn_recomendador button { background: #9C7263 !important; border-color: #9C7263 !important; }
+.st-key-tomo_btn_reconocedor button { background: #7D5A63 !important; border-color: #7D5A63 !important; }
+.st-key-tomo_btn_bitacora button { background: #5A413B !important; border-color: #5A413B !important; }
 
 /* CAMPOS */
 .stTextInput > div > div > input, .stNumberInput > div > div > input, .stTextArea textarea,
 .stMultiSelect > div > div, .stSelectbox > div > div {
-    background-color: #F6EBE1 !important; border: 1px solid #B8977F !important; border-radius: 8px !important;
-    color: #3B2A22 !important; font-size: 1.15rem !important;
+    background-color: #FCF8F7 !important;
+    border: 1px solid var(--linea) !important;
+    border-radius: 18px !important;
+    color: var(--cacao) !important;
+    font-size: 1.02rem !important;
 }
-.stSelectbox *, .stMultiSelect * { color: #3B2A22 !important; }
-span[data-baseweb="tag"] { background-color: #8A5A52 !important; }
-span[data-baseweb="tag"] * { color: #FAF0E6 !important; }
-div[data-baseweb="popover"] ul, div[data-baseweb="popover"] li, div[data-baseweb="popover"] div { background-color: #F6EBE1 !important; color: #3B2A22 !important; }
 
-/* MÉTRICAS Y MARCAPÁGINAS */
-.stat-caja { background: transparent; border: 1px solid #B8977F; border-radius: 10px; padding: 0.9rem 0.8rem; text-align: center; }
-.stat-num { font-family: 'Cormorant Garamond', serif; font-size: 2.6rem; font-weight: 700; color: #3B2A22; line-height: 1.05; }
-.stat-txt { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 600; color: #6B4E40; }
-.progreso-caja { background: transparent; border: 1px solid #B8977F; border-radius: 10px; padding: 0.8rem 1rem; margin: 0.6rem 0 1rem 0; }
-.progreso-fondo { width: 100%; height: 8px; background: #D5BFAE; border-radius: 999px; overflow: hidden; margin-top: 0.4rem; }
-.progreso-relleno { height: 100%; background: #8A5A52; border-radius: 999px; }
+.stat-caja {
+    background: rgba(252, 248, 247, 0.88);
+    border: 1px solid var(--linea);
+    border-radius: 22px;
+    padding: 1.1rem 0.8rem;
+    text-align: center;
+}
+.stat-num {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 2.5rem;
+    font-weight: 600;
+    color: var(--cacao);
+    line-height: 1.05;
+}
+.stat-txt {
+    font-size: 0.88rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--cacao-suave);
+    margin-top: 0.25rem;
+}
 
-div[data-testid="stAlert"] { background: #F6EBE1 !important; border: 1px solid #B8977F !important; border-radius: 8px !important; }
-div[data-testid="stAlert"] p, div[data-testid="stAlert"] div { color: #3B2A22 !important; font-size: 1.15rem !important; }
-div[data-testid="stToast"], div[data-testid="stToast"] * { background-color: #F6EBE1 !important; color: #3B2A22 !important; }
-div[data-testid="stExpander"] { background: #EADCD0 !important; border: 1px solid #B8977F !important; border-radius: 10px !important; }
-div[data-testid="stExpander"] summary, div[data-testid="stExpander"] summary * { color: #3B2A22 !important; }
-div[data-testid="stExpander"] summary p { font-family: 'Cormorant Garamond', serif !important; font-weight: 700 !important; font-size: 1.25rem !important; }
+.progreso-caja {
+    background: #FCF8F7;
+    border: 1px solid var(--linea);
+    border-radius: 18px;
+    padding: 0.85rem 1.1rem;
+    margin: 0.6rem 0 1rem 0;
+}
+.progreso-fondo {
+    width: 100%;
+    height: 8px;
+    background: #EADAD7;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 0.45rem;
+}
+.progreso-relleno {
+    height: 100%;
+    background: linear-gradient(90deg, #C88A8E 0%, #8F5B5E 100%);
+    border-radius: 999px;
+}
 
 button[data-baseweb="tab"] {
-    font-family: 'Cormorant Garamond', Georgia, serif !important; font-size: 1.15rem !important; font-weight: 700 !important;
-    color: #F6E9DD !important; background: transparent !important; border: 1px solid rgba(240, 211, 194, 0.6) !important;
-    border-radius: 8px !important; padding: 0.4rem 1.1rem !important; margin-right: 8px;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
+    color: var(--cacao-suave) !important;
+    background: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid var(--linea) !important;
+    border-radius: 999px !important;
+    padding: 0.5rem 1.3rem !important;
+    margin-right: 8px;
 }
-button[data-baseweb="tab"] p { color: #F6E9DD !important; font-family: 'Cormorant Garamond', serif !important; font-weight: 700 !important; }
-button[data-baseweb="tab"][aria-selected="true"] { background: #EBD3C3 !important; border-color: #EBD3C3 !important; }
-button[data-baseweb="tab"][aria-selected="true"] p { color: #3B2A22 !important; }
-.ficha-titulo { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; font-size: 2.5rem; line-height: 1.1; color: #3B2A22; }
-.ficha-autor { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.5rem; color: #5A3A2E; margin-top: 0.2rem; }
-.ficha-meta { font-size: 1.1rem; color: #6B4E40; margin: 0.3rem 0 1rem 0; }
-.ficha-label { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; font-size: 1.2rem; color: #5A3A2E; margin: 0.9rem 0 0.3rem 0; }
-.stLinkButton > a { background: transparent !important; color: #5A3A2E !important; border: 1.5px solid #5A3A2E !important; }
-.stLinkButton > a p, .stLinkButton > a span { color: #5A3A2E !important; }
-.stLinkButton > a:hover { background: #5A3A2E !important; transform: translateY(-1px) !important; }
-.stLinkButton > a:hover p, .stLinkButton > a:hover span { color: #FAF0E6 !important; }
-.stButton > button { border: 1.5px solid rgba(240, 211, 194, 0.55) !important; }
-.st-key-toggle_camara { display: flex; justify-content: center; }
-span[data-testid="stIconMaterial"], [data-testid="stIconMaterial"] { font-family: 'Material Symbols Rounded', 'Material Icons' !important; }
-div[data-testid="stImage"] { display: flex; justify-content: center; }
-div[data-testid="stToggle"] { display: flex; justify-content: center; }
-img { border-radius: 6px !important; }
+button[data-baseweb="tab"][aria-selected="true"] {
+    background: var(--cacao) !important;
+    border-color: var(--cacao) !important;
+    color: #FFFDFC !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] p {
+    color: #FFFDFC !important;
+}
+
+div[data-testid="stAlert"] {
+    background: rgba(255, 255, 255, 0.90) !important;
+    border: 1px solid var(--rosa-palo) !important;
+    border-radius: 20px !important;
+}
+
+div[data-testid="stExpander"] {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid var(--linea) !important;
+    border-radius: 22px !important;
+}
+
+.ficha-titulo {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 600;
+    font-size: 2.3rem;
+    line-height: 1.15;
+    color: var(--cacao);
+}
+.ficha-autor {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-style: italic;
+    font-size: 1.38rem;
+    color: var(--cacao-suave);
+    margin-top: 0.15rem;
+}
+.ficha-meta {
+    font-size: 0.96rem;
+    color: var(--cacao-suave);
+    margin: 0.35rem 0 1rem 0;
+}
+.ficha-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #9E6E6B;
+    margin: 1rem 0 0.4rem 0;
+}
+
+.stLinkButton > a {
+    background: transparent !important;
+    color: var(--cacao) !important;
+    border: 1px solid var(--linea) !important;
+    box-shadow: none !important;
+}
+.stLinkButton > a p, .stLinkButton > a span {
+    color: var(--cacao) !important;
+}
+.stLinkButton > a:hover {
+    background: var(--rosa-suave) !important;
+    border-color: var(--rosa-palo) !important;
+}
+
+div[data-testid="stImage"], div[data-testid="stToggle"] {
+    display: flex;
+    justify-content: center;
+}
+img {
+    border-radius: 14px !important;
+}
 </style>
 """
-st.markdown(ESTILO_ESTANTERIA, unsafe_allow_html=True)
+st.markdown(ESTILO_MINIMAL, unsafe_allow_html=True)
 
-# --- VIDEO DE FONDO (archivo fondo.mp4 junto a este app.py) ---
+# --- VIDEO DE FONDO PERSISTENTE CON CAPA DE NIEBLA SUAVE (SIN PARPADEO) ---
 VIDEO_FONDO = Path(__file__).with_name("fondo.mp4")
-OPACIDAD_CAPA = 0.50  # 0 = video sin filtro, 1 = sin video. Sube el número si el texto se lee difícil.
 
 
 @st.cache_resource(show_spinner=False)
@@ -195,14 +416,51 @@ def _video_base64():
         return None
 
 
-_video_b64 = _video_base64()
-if _video_b64:
-    st.markdown(
-        f"<video class='fondo-video' autoplay muted loop playsinline "
-        f"src='data:video/mp4;base64,{_video_b64}'></video>"
-        f"<div class='fondo-capa' style='background:rgba(38, 22, 16, {OPACIDAD_CAPA});'></div>",
-        unsafe_allow_html=True,
+def _montar_fondo_con_niebla():
+    """Inyecta el video y la capa de niebla una sola vez en el documento padre."""
+    b64 = _video_base64()
+    src_js = json.dumps(f"data:video/mp4;base64,{b64}") if b64 else "null"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const doc = window.parent.document;
+            if (!doc.getElementById('livelie-bg-layer')) {{
+                const wrap = doc.createElement('div');
+                wrap.id = 'livelie-bg-layer';
+                wrap.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;';
+
+                const videoSrc = {src_js};
+                if (videoSrc) {{
+                    const vid = doc.createElement('video');
+                    vid.src = videoSrc;
+                    vid.autoplay = true;
+                    vid.muted = true;
+                    vid.loop = true;
+                    vid.playsInline = true;
+                    vid.style.cssText = 'width:100vw;height:100vh;object-fit:cover;filter:saturate(0.95) brightness(1.0);';
+                    wrap.appendChild(vid);
+                }}
+
+                // Capa de niebla cálida suave que permite ver el video con claridad
+                const niebla = doc.createElement('div');
+                niebla.style.cssText =
+                    'position:fixed;inset:0;' +
+                    'background:radial-gradient(circle at 50% 30%, rgba(252,246,244,0.22) 0%, rgba(247,236,233,0.34) 60%, rgba(238,220,217,0.46) 100%);' +
+                    'backdrop-filter:blur(2.5px);' +
+                    '-webkit-backdrop-filter:blur(2.5px);';
+                wrap.appendChild(niebla);
+
+                doc.body.prepend(wrap);
+            }}
+        }})();
+        </script>
+        """,
+        height=0,
     )
+
+
+_montar_fondo_con_niebla()
 
 GENEROS = [
     "Fantasía",
@@ -232,22 +490,23 @@ def _cambiar_frase_dinamica():
     st.session_state.frase_actual = random.choice(opciones)
 
 
-def _portada_ornamental_svg(titulo_linea1, titulo_linea2, subtitulo, fondo, borde_oro):
+def _portada_editorial_svg(titulo_linea1, titulo_linea2, subtitulo, fondo, acento):
     svg = f"""
-    <svg xmlns="http://www.w3.org/2000/svg" width="220" height="305" viewBox="0 0 220 305">
-      <rect x="4" y="4" width="212" height="297" rx="10" fill="{fondo}"/>
-      <rect x="4" y="4" width="16" height="297" rx="8" fill="#000000" opacity="0.18"/>
-      <rect x="34" y="20" width="168" height="265" rx="4" fill="none" stroke="{borde_oro}" stroke-width="1.2" opacity="0.85"/>
-      <text x="118" y="104" text-anchor="middle" fill="{borde_oro}" font-family="Georgia, serif" font-size="28">&#9884;</text>
-      <text x="118" y="156" text-anchor="middle" fill="#FFF8F2" font-family="Georgia, serif" font-size="18" font-weight="bold">{html.escape(titulo_linea1)}</text>
-      <text x="118" y="180" text-anchor="middle" fill="#FFF8F2" font-family="Georgia, serif" font-size="18" font-weight="bold">{html.escape(titulo_linea2)}</text>
-      <line x1="92" y1="198" x2="144" y2="198" stroke="{borde_oro}" stroke-width="1"/>
-      <text x="118" y="220" text-anchor="middle" fill="{borde_oro}" font-family="Georgia, serif" font-size="11" font-style="italic">{html.escape(subtitulo)}</text>
+    <svg xmlns="http://www.w3.org/2000/svg" width="215" height="295" viewBox="0 0 215 295">
+      <rect x="4" y="4" width="207" height="287" rx="16" fill="{fondo}"/>
+      <rect x="4" y="4" width="14" height="287" rx="8" fill="#000000" opacity="0.14"/>
+      <rect x="28" y="18" width="169" height="259" rx="10" fill="none" stroke="{acento}" stroke-width="1" opacity="0.7"/>
+      <ellipse cx="112" cy="146" rx="58" ry="78" fill="none" stroke="{acento}" stroke-width="1" opacity="0.55"/>
+      <text x="112" y="46" text-anchor="middle" fill="{acento}" font-family="sans-serif" font-size="8" letter-spacing="3.5" opacity="0.85">LIVÉLIE</text>
+      <text x="112" y="138" text-anchor="middle" fill="#FFFDFC" font-family="Georgia, serif" font-size="16.5" font-weight="normal" letter-spacing="1">{html.escape(titulo_linea1)}</text>
+      <text x="112" y="161" text-anchor="middle" fill="#FFFDFC" font-family="Georgia, serif" font-size="16.5" font-weight="normal" letter-spacing="1">{html.escape(titulo_linea2)}</text>
+      <line x1="92" y1="176" x2="132" y2="176" stroke="{acento}" stroke-width="0.9" opacity="0.8"/>
+      <text x="112" y="196" text-anchor="middle" fill="{acento}" font-family="Georgia, serif" font-size="10.5" font-style="italic">{html.escape(subtitulo)}</text>
+      <text x="112" y="256" text-anchor="middle" fill="{acento}" font-family="sans-serif" font-size="7.5" letter-spacing="2.5" opacity="0.75">COLECCIÓN</text>
     </svg>
     """
     b64 = base64.b64encode(svg.encode("utf-8")).decode("utf-8")
     return f"data:image/svg+xml;base64,{b64}"
-
 
 TOMOS_MENU = [
     {
@@ -255,20 +514,20 @@ TOMOS_MENU = [
         "rol": "Colección y páginas",
         "boton": "Mi Estantería",
         "linea1": "MI",
-        "linea2": "ESTANTERIA",
+        "linea2": "ESTANTERÍA",
         "subtitulo": "Repisas y progreso",
-        "fondo": "#8A5A52",
-        "oro": "#F3E2D6",
+        "fondo": "#8F5B5E",
+        "acento": "#F7E6E4",
     },
     {
         "vista": "recomendador",
         "rol": "Curaduría por género",
         "boton": "Recomendador",
-        "linea1": "ORACULO",
+        "linea1": "ORÁCULO",
         "linea2": "LITERARIO",
         "subtitulo": "Tres lecturas para ti",
-        "fondo": "#8A6A4A",
-        "oro": "#F3E2D6",
+        "fondo": "#9C7263",
+        "acento": "#F7EBE6",
     },
     {
         "vista": "reconocedor",
@@ -276,23 +535,37 @@ TOMOS_MENU = [
         "boton": "Reconocedor",
         "linea1": "ESPEJO DE",
         "linea2": "PORTADAS",
-        "subtitulo": "Escaner en vivo",
-        "fondo": "#86606B",
-        "oro": "#F3E2D6",
+        "subtitulo": "Escáner en vivo",
+        "fondo": "#7D5A63",
+        "acento": "#F5E6EA",
     },
     {
-        "vista": "bitacora",
-        "rol": "Guía del librero",
-        "boton": "Bitácora",
-        "linea1": "BITACORA",
-        "linea2": "DEL LECTOR",
-        "subtitulo": "Guia y resumen",
-        "fondo": "#5A4036",
-        "oro": "#F3E2D6",
+        "vista": "buscador",
+        "rol": "Título y ficha",
+        "boton": "Buscador",
+        "linea1": "ARCHIVO",
+        "linea2": "LITERARIO",
+        "subtitulo": "Busca y abre su ficha",
+        "fondo": "#5A413B",
+        "acento": "#EFE3DF",
     },
 ]
 
 
+def _libro_guardado_a_ficha(l):
+    """Adapta un registro de SQLite al formato esperado por ficha()."""
+    return {
+        "titulo": l.get("titulo") or "Sin título",
+        "autor": l.get("autor") or "Autor desconocido",
+        "sinopsis": l.get("sinopsis") or "Sin sinopsis registrada.",
+        "fecha": l.get("fecha_publicacion") or "",
+        "genero": l.get("genero") or "Literatura",
+        "calificacion": l.get("calificacion"),
+        "num_calificaciones": l.get("num_calificaciones") or 0,
+        "portada": l.get("portada_url") or "",
+        "isbn": l.get("isbn") or "",
+        "sinopsis_fuente": "catálogo guardado",
+    }
 def _porcentaje_lectura(actual, total):
     total = max(1, int(total or 1))
     actual = max(0, min(int(actual or 0), total))
@@ -303,9 +576,9 @@ def _barra_progreso_html(actual, total):
     pct = _porcentaje_lectura(actual, total)
     return (
         f"<div class='progreso-caja'>"
-        f"<div style='display:flex; justify-content:space-between; font-size:1.05rem; font-weight:700; color:#3B2A22;'>"
-        f"<span>Marcapáginas: página {actual} de {total}</span>"
-        f"<span>{pct}% completado</span>"
+        f"<div style='display:flex; justify-content:space-between; font-size:0.95rem; font-weight:600; color:#3B2824;'>"
+        f"<span>Marcapáginas · Página {actual} de {total}</span>"
+        f"<span style='color:#8F5B5E;'>{pct}%</span>"
         f"</div>"
         f"<div class='progreso-fondo'>"
         f"<div class='progreso-relleno' style='width:{pct}%;'></div>"
@@ -314,49 +587,16 @@ def _barra_progreso_html(actual, total):
     )
 
 
-def _banner_pagina(titulo, subtitulo, simbolo):
+def _banner_pagina(titulo, subtitulo):
     st.markdown(
-        f"<div class='banner-pagina'>"
-        f"<div class='orn-mini glifo'>⚜ {simbolo} ⚜</div>"
-        f"<div class='titulo-pagina'>{html.escape(titulo)}</div>"
-        f"<div class='sub-pagina'>{html.escape(subtitulo)}</div>"
+        f"<div class='hero-minimal' style='padding:0.4rem 1rem 1.4rem 1rem;'>"
+        f"<div class='kicker-minimal'>LIVÉLIE · ESTUDIO LITERARIO</div>"
+        f"<h1 style='font-size:2.7rem; margin:0.2rem 0 0.5rem 0;'>{html.escape(titulo)}</h1>"
+        f"<div class='linea-fina'></div>"
+        f"<div class='frase-editorial' style='font-size:1.3rem;'>{html.escape(subtitulo)}</div>"
         f"</div>",
         unsafe_allow_html=True,
     )
-
-
-def _html_portada(marca, compacta=False):
-    inicial = _obtener_frase_dinamica()
-    resto = [f for f in FRASES_LECTORES if f != inicial]
-    random.shuffle(resto)
-    frases = [inicial] + resto
-    n, seg = len(frases), 8
-    tramo = 100 / n
-    css_ciclo = (
-        f"@keyframes fraseciclo{{0%{{opacity:0}}2%{{opacity:1}}{tramo - 2:.2f}%{{opacity:1}}"
-        f"{tramo:.2f}%{{opacity:0}}100%{{opacity:0}}}}"
-    )
-    items = "".join(
-        f"<div class='frase-item' style='animation-duration:{n * seg}s; animation-delay:{i * seg}s'>«{html.escape(f)}»</div>"
-        for i, f in enumerate(frases)
-    )
-    clase = "portada-reino compacta" if compacta else "portada-reino"
-    return (
-        f"<div class='{clase}'>"
-        f"<div class='orn-linea glifo'>⚔︎ ⚜ 𓃗 ♖ 𓃗 ⚜ ⚔︎</div>"
-        f"<div class='titulo-livelie'>LIVÉLIE</div>"
-        f"<div class='caballo glifo'>♞</div>"
-        f"<style>{css_ciclo}</style><div class='frase-dinamica'>{items}</div>"
-        f"</div>"
-    )
-
-
-def _render_cabecera_estanteria(nombre_lectora):
-    st.markdown(
-        _html_portada(f"Biblioteca de {html.escape(nombre_lectora)}"),
-        unsafe_allow_html=True,
-    )
-    st.markdown("<div class='pista-bajar'>▼ &nbsp; DESLIZA &nbsp; ▼</div>", unsafe_allow_html=True)
 
 
 def _render_estanteria_principal(agente):
@@ -364,25 +604,31 @@ def _render_estanteria_principal(agente):
     leyendo = agente.ejecutar("estanteria", estado="leyendo")
     terminados = agente.ejecutar("estanteria", estado="terminado")
 
-    _render_cabecera_estanteria(agente.nombre)
+    frase = _obtener_frase_dinamica()
+    st.markdown(
+        f"<div class='hero-minimal'>"
+        f"<div class='kicker-minimal'>BIBLIOTECA DE {html.escape(agente.nombre.upper())}</div>"
+        f"<div class='titulo-livelie'>LIVÉLIE</div>"
+        f"<div class='linea-fina'></div>"
+        f"<div class='frase-editorial'>«{html.escape(frase)}»</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-    st.markdown("<div class='titulo-seccion'>La Estantería</div>", unsafe_allow_html=True)
-
-    # MUEBLE PRINCIPAL QUE ENCIERRA LOS 4 TOMOS, LA REPISA Y LOS CONTADORES
     with st.container(border=True, key="panel_home"):
         cols = st.columns(4, gap="large")
         for col, tomo in zip(cols, TOMOS_MENU):
             with col:
-                img_svg = _portada_ornamental_svg(
+                img_svg = _portada_editorial_svg(
                     tomo["linea1"],
                     tomo["linea2"],
                     tomo["subtitulo"],
                     tomo["fondo"],
-                    tomo["oro"],
+                    tomo["acento"],
                 )
                 st.markdown(
                     f"<div class='nicho-libro'>"
-                    f"<img src='{img_svg}' width='185' alt='{html.escape(tomo['boton'])}'/>"
+                    f"<img src='{img_svg}' width='180' alt='{html.escape(tomo['boton'])}'/>"
                     f"<div class='rol-skill'>{html.escape(tomo['rol'])}</div>"
                     f"</div>",
                     unsafe_allow_html=True,
@@ -396,7 +642,7 @@ def _render_estanteria_principal(agente):
                     st.session_state.vista_actual = tomo["vista"]
                     st.rerun()
 
-        st.markdown("<div class='repisa-madera'></div>", unsafe_allow_html=True)
+        st.markdown("<div class='repisa-minimal'></div>", unsafe_allow_html=True)
 
         m1, m2, m3 = st.columns(3, gap="medium")
         with m1:
@@ -430,19 +676,20 @@ def _sinopsis_corta(texto, limite=260):
 def ficha(libro, clave):
     agente = st.session_state.agente
     with st.container(border=True, key=f"panel_ficha_{clave}"):
-        c1, c2 = st.columns([1, 1.9], gap="large")
+        c1, c2 = st.columns([1, 2], gap="large")
         with c1:
             if libro["portada"]:
-                st.image(libro["portada"], width=280)
+                st.image(libro["portada"], width=250)
             else:
-                st.caption("El catálogo no tiene una portada para este libro.")
+                st.caption("Sin portada disponible.")
         with c2:
             fecha = str(libro.get("fecha") or "")
             anio = fecha[:4] if fecha[:4].isdigit() else fecha
-            if libro["calificacion"]:
-                cal = f"★ {libro['calificacion']}/5 ({libro['num_calificaciones']} opiniones)"
-            else:
-                cal = "Sin calificaciones"
+            cal = (
+                f"{libro['calificacion']}/5 ({libro['num_calificaciones']} opiniones)"
+                if libro["calificacion"]
+                else "Sin calificaciones"
+            )
             meta = " · ".join(x for x in [str(libro.get("genero") or ""), anio, cal] if x)
 
             st.markdown(
@@ -452,14 +699,14 @@ def ficha(libro, clave):
                 unsafe_allow_html=True,
             )
 
-            st.markdown("<div class='ficha-label'>Guardar en mi estantería</div>", unsafe_allow_html=True)
+            st.markdown("<div class='ficha-label'>Guardar en estantería</div>", unsafe_allow_html=True)
             botones = st.columns(3)
             for col, (estado, etiqueta) in zip(botones, db.ESTADOS.items()):
                 if col.button(etiqueta, key=f"{clave}_{estado}", use_container_width=True):
                     agente.ejecutar("guardar", libro=libro, estado=estado)
-                    st.toast(f"Guardado en: {etiqueta}")
+                    st.toast(f"Guardado en {etiqueta}")
 
-            st.markdown("<div class='ficha-label'>Dónde comprarlo</div>", unsafe_allow_html=True)
+            st.markdown("<div class='ficha-label'>Dónde conseguirlo</div>", unsafe_allow_html=True)
             cols = st.columns(2)
             enlaces = books_api.enlaces_compra(libro["titulo"], libro["autor"])
             for col, (tienda, url) in zip(cols, enlaces.items()):
@@ -470,7 +717,7 @@ def ficha(libro, clave):
             completa = hay_mas and st.checkbox("Leer sinopsis completa", key=f"{clave}_sinopsis")
             st.write(libro["sinopsis"] if completa else corta)
             if libro.get("sinopsis_fuente"):
-                st.caption(f"Sinopsis tomada de {libro['sinopsis_fuente']}.")
+                st.caption(f"Fuente: {libro['sinopsis_fuente']}")
 
 
 def _dibujar_guia_libro(frame, texto_estado="Centra la portada dentro del marco"):
@@ -483,7 +730,7 @@ def _dibujar_guia_libro(frame, texto_estado="Centra la portada dentro del marco"
     oscura[y1:y2, x1:x2] = vista[y1:y2, x1:x2]
     vista = oscura
 
-    color = (201, 183, 247)
+    color = (210, 185, 225)
     grosor = 3
     largo = 32
     cv2.line(vista, (x1, y1), (x1 + largo, y1), color, grosor)
@@ -501,7 +748,7 @@ def _dibujar_guia_libro(frame, texto_estado="Centra la portada dentro del marco"
         (x1, max(24, y1 - 10)),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.55,
-        (245, 235, 250),
+        (248, 240, 242),
         2,
         cv2.LINE_AA,
     )
@@ -561,7 +808,7 @@ def escanear():
                         channels="RGB",
                         width=620,
                     )
-                    estado.info(f"Mantén la portada dentro del marco... escaneando en {restante:.1f} s")
+                    estado.info(f"Mantén la portada quieta dentro del marco ({restante:.1f} s)")
                 else:
                     visor.image(
                         cv2.cvtColor(_dibujar_guia_libro(frame, "Capturando..."), cv2.COLOR_BGR2RGB),
@@ -570,7 +817,7 @@ def escanear():
                     )
                     estado.info("Leyendo título y autor...")
                     inicio_api = time.perf_counter()
-                    with st.spinner("Identificando portada y rellenando ficha..."):
+                    with st.spinner("Identificando portada y completando ficha..."):
                         libro = agente.ejecutar("reconocer", frame=frame, usar_vision=True)
                     duracion = time.perf_counter() - inicio_api
 
@@ -591,13 +838,13 @@ def escanear():
                 inicio_quieto = None
                 visor.image(
                     cv2.cvtColor(
-                        _dibujar_guia_libro(frame, "Encuadra titulo y autor aqui"),
+                        _dibujar_guia_libro(frame, "Encuadra titulo y autor"),
                         cv2.COLOR_BGR2RGB,
                     ),
                     channels="RGB",
                     width=620,
                 )
-                estado.info("Cámara activa. Coloca la portada completa dentro del marco y mantenla quieta 5 s.")
+                estado.info("Cámara activa. Coloca la portada dentro del marco y mantenla quieta 5 s.")
 
             time.sleep(0.04)
     finally:
@@ -607,8 +854,103 @@ def escanear():
         st.rerun()
 
 
+@st.fragment
+def _tarjeta_libro_estanteria(agente, l, estado, estados):
+    with st.container(border=True, key=f"panel_libro_{estado}_{l['id']}"):
+        c1, c2, c3 = st.columns([1, 3.2, 1.5], gap="large")
+        with c1:
+            if l.get("portada_url"):
+                st.image(l["portada_url"], width=125)
+        with c2:
+            st.markdown(f"### {l['titulo']}")
+            st.write(f"**{l['autor']}** · *{l.get('genero') or 'Literatura'}*")
+            if estado == "leyendo":
+                pag_actual = int(l.get("pagina_actual") or 0)
+                pag_total = max(1, int(l.get("paginas_total") or 300))
+                st.markdown(
+                    _barra_progreso_html(pag_actual, pag_total),
+                    unsafe_allow_html=True,
+                )
+                with st.form(key=f"form_avance_{l['id']}"):
+                    p1, p2 = st.columns(2)
+                    nueva_pag = p1.number_input(
+                        "Página actual",
+                        min_value=0,
+                        max_value=5000,
+                        value=pag_actual,
+                        step=1,
+                    )
+                    nuevo_total = p2.number_input(
+                        "Total páginas",
+                        min_value=1,
+                        max_value=5000,
+                        value=pag_total,
+                        step=5,
+                    )
+                    nota_actual = st.text_input(
+                        "Marcapáginas o nota personal",
+                        value=l.get("nota_lectura") or "",
+                        placeholder="Capítulo o frase donde te quedaste...",
+                    )
+                    if st.form_submit_button("Guardar avance", use_container_width=True):
+                        db.actualizar_progreso(
+                            agente.usuario_id,
+                            l["id"],
+                            nueva_pag,
+                            nuevo_total,
+                            nota_actual,
+                        )
+                        if nueva_pag >= nuevo_total:
+                            agente.ejecutar("mover", libro_id=l["id"], estado="terminado")
+                            st.toast("Libro completado y movido a Terminado.")
+                            st.rerun(scope="app")
+                        else:
+                            st.toast(f"Avance guardado en página {nueva_pag}.")
+                            st.rerun(scope="fragment")
+
+            elif estado == "terminado" and l.get("nota_lectura"):
+                st.info(f"Nota guardada: «{l['nota_lectura']}»")
+
+        with c3:
+            if estado == "quiero_leer":
+                if st.button(
+                    "Empezar lectura",
+                    key=f"start_{l['id']}",
+                    use_container_width=True,
+                ):
+                    agente.ejecutar("mover", libro_id=l["id"], estado="leyendo")
+                    st.rerun(scope="app")
+            elif estado == "leyendo":
+                if st.button(
+                    "Marcar terminado",
+                    key=f"finish_{l['id']}",
+                    use_container_width=True,
+                ):
+                    agente.ejecutar("mover", libro_id=l["id"], estado="terminado")
+                    st.rerun(scope="app")
+
+            nuevo = st.selectbox(
+                "Mover a",
+                estados,
+                index=estados.index(estado),
+                format_func=db.ESTADOS.get,
+                key=f"mv_{estado}_{l['id']}",
+            )
+            if nuevo != estado:
+                agente.ejecutar("mover", libro_id=l["id"], estado=nuevo)
+                st.rerun(scope="app")
+
+            if st.button(
+                "Quitar",
+                key=f"rm_{estado}_{l['id']}",
+                use_container_width=True,
+            ):
+                agente.ejecutar("quitar", libro_id=l["id"])
+                st.rerun(scope="app")
+
+
 def _render_vista_estanteria_detalle(agente):
-    _banner_pagina("Mi Estantería", "Organiza tus repisas y registra en qué página vas", "♖")
+    _banner_pagina("Mi Estantería", "Organiza tus repisas y registra en qué página vas")
 
     listas = {est: agente.ejecutar("estanteria", estado=est) for est in db.ESTADOS}
     tabs_labels = [f"{db.ESTADOS[est]} ({len(listas[est])})" for est in db.ESTADOS]
@@ -643,124 +985,121 @@ def _render_vista_estanteria_detalle(agente):
                             )
                             st.markdown(
                                 f"<div class='nicho-libro'>{img_tag}"
-                                f"<div style='font-weight:700; font-size:1.1rem; margin-top:0.5rem; color:#3B2A22;'>{html.escape(titulo_corto)}</div>"
-                                f"<div style='font-size:0.95rem; color:#6B4E40;'>{html.escape(sub_info)}</div>"
+                                f"<div style='font-weight:700; font-size:1rem; margin-top:0.55rem; color:#3B2824;'>{html.escape(titulo_corto)}</div>"
+                                f"<div style='font-size:0.88rem; color:#755852;'>{html.escape(sub_info)}</div>"
                                 f"</div>",
                                 unsafe_allow_html=True,
                             )
-                    st.markdown("<div class='repisa-madera'></div>", unsafe_allow_html=True)
+                    st.markdown("<div class='repisa-minimal'></div>", unsafe_allow_html=True)
 
             for l in libros:
-                with st.container(border=True, key=f"panel_libro_{estado}_{l['id']}"):
-                    c1, c2, c3 = st.columns([1, 3.2, 1.5], gap="large")
-                    with c1:
-                        if l.get("portada_url"):
-                            st.image(l["portada_url"], width=120)
-                    with c2:
-                        st.markdown(f"### {l['titulo']}")
-                        st.write(f"**{l['autor']}** · *{l.get('genero') or 'Literatura'}*")
-                        if estado == "leyendo":
-                            pag_actual = int(l.get("pagina_actual") or 0)
-                            pag_total = max(1, int(l.get("paginas_total") or 300))
-                            st.markdown(
-                                _barra_progreso_html(pag_actual, pag_total),
-                                unsafe_allow_html=True,
-                            )
-                            p1, p2, p3 = st.columns([1, 1, 1.2])
-                            nueva_pag = p1.number_input(
-                                "Página actual",
-                                min_value=0,
-                                max_value=5000,
-                                value=pag_actual,
-                                step=1,
-                                key=f"pag_act_{l['id']}",
-                            )
-                            nuevo_total = p2.number_input(
-                                "Total páginas",
-                                min_value=1,
-                                max_value=5000,
-                                value=pag_total,
-                                step=5,
-                                key=f"pag_tot_{l['id']}",
-                            )
-                            nota_actual = st.text_input(
-                                "Marcapáginas o nota personal",
-                                value=l.get("nota_lectura") or "",
-                                placeholder="Capítulo o frase donde te quedaste...",
-                                key=f"nota_{l['id']}",
-                            )
-                            if p3.button(
-                                "Guardar avance",
-                                key=f"save_prog_{l['id']}",
-                                use_container_width=True,
-                            ):
-                                db.actualizar_progreso(
-                                    agente.usuario_id,
-                                    l["id"],
-                                    nueva_pag,
-                                    nuevo_total,
-                                    nota_actual,
-                                )
-                                if nueva_pag >= nuevo_total:
-                                    agente.ejecutar(
-                                        "mover", libro_id=l["id"], estado="terminado"
-                                    )
-                                    st.toast("Libro completado y movido a Terminado.")
-                                else:
-                                    st.toast(f"Avance guardado en página {nueva_pag}.")
-                                st.rerun()
-                        elif estado == "terminado" and l.get("nota_lectura"):
-                            st.info(f"Nota guardada: «{l['nota_lectura']}»")
+                _tarjeta_libro_estanteria(agente, l, estado, estados)
 
-                    with c3:
-                        if estado == "quiero_leer":
-                            if st.button(
-                                "Empezar lectura",
-                                key=f"start_{l['id']}",
-                                use_container_width=True,
-                            ):
-                                agente.ejecutar("mover", libro_id=l["id"], estado="leyendo")
-                                st.rerun()
-                        elif estado == "leyendo":
-                            if st.button(
-                                "Marcar terminado",
-                                key=f"finish_{l['id']}",
-                                use_container_width=True,
-                            ):
-                                agente.ejecutar("mover", libro_id=l["id"], estado="terminado")
-                                st.rerun()
 
-                        nuevo = st.selectbox(
-                            "Mover a",
-                            estados,
-                            index=estados.index(estado),
-                            format_func=db.ESTADOS.get,
-                            key=f"mv_{estado}_{l['id']}",
-                        )
-                        if nuevo != estado:
-                            agente.ejecutar("mover", libro_id=l["id"], estado=nuevo)
-                            st.rerun()
+@st.fragment
+def _render_recomendador_interactivo(agente):
+    _banner_pagina("Oráculo Literario", "Tres lecturas elegidas según tus géneros")
 
-                        if st.button(
-                            "Quitar",
-                            key=f"rm_{estado}_{l['id']}",
-                            use_container_width=True,
-                        ):
-                            agente.ejecutar("quitar", libro_id=l["id"])
-                            st.rerun()
+    if "generos_elegidos" not in st.session_state:
+        st.session_state.generos_elegidos = []
+
+    with st.container(border=True, key="panel_recomendador"):
+        st.markdown(
+            "<div class='ficha-label' style='margin-top:0;'>Elige los géneros que te apetecen hoy</div>",
+            unsafe_allow_html=True,
+        )
+        for fila_idx in range(0, len(GENEROS), 4):
+            fila = GENEROS[fila_idx : fila_idx + 4]
+            cols = st.columns(4, gap="medium")
+            for col, gen in zip(cols, fila):
+                activo = gen in st.session_state.generos_elegidos
+                etiqueta = f"✓ {gen}" if activo else gen
+                tipo = "primary" if activo else "secondary"
+                if col.button(
+                    etiqueta,
+                    key=f"btn_gen_{gen}",
+                    type=tipo,
+                    use_container_width=True,
+                ):
+                    if activo:
+                        st.session_state.generos_elegidos.remove(gen)
+                    else:
+                        st.session_state.generos_elegidos.append(gen)
+                    st.rerun(scope="fragment")
+
+        st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+        elegidos = st.session_state.generos_elegidos
+        if elegidos:
+            st.write(f"**Seleccionados:** {', '.join(elegidos)}")
+        else:
+            st.caption("Toca uno o varios botones para armar tu selección.")
+
+        c_buscar, c_limpiar = st.columns([2.4, 1])
+        if c_buscar.button("Recomiéndame 3 libros", type="primary", use_container_width=True):
+            if not elegidos:
+                st.warning("Selecciona al menos un género tocando su botón.")
+            else:
+                with st.spinner("Seleccionando 3 ejemplares para ti..."):
+                    st.session_state.recs = agente.ejecutar(
+                        "recomendar", generos=elegidos
+                    )
+                if not st.session_state.recs:
+                    st.warning("No pude verificar libros ahora. Intenta de nuevo.")
+        if elegidos and c_limpiar.button("Limpiar", type="secondary", use_container_width=True):
+            st.session_state.generos_elegidos = []
+            st.session_state.recs = []
+            st.rerun(scope="fragment")
+
+    for i, libro in enumerate(st.session_state.get("recs", [])):
+        ficha(libro, f"rec{i}")
 
 
 def pantalla_bienvenida():
-    st.markdown(_html_portada("Estudio literario", compacta=True), unsafe_allow_html=True)
-    _, centro, _ = st.columns([1, 2, 1])
+    db.init_db()
+    st.markdown(
+        f"<div class='hero-minimal'>"
+        f"<div class='kicker-minimal'>ESTUDIO LITERARIO</div>"
+        f"<div class='titulo-livelie'>LIVÉLIE</div>"
+        f"<div class='linea-fina'></div>"
+        f"<div class='frase-editorial'>«{_obtener_frase_dinamica()}»</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+    _, centro, _ = st.columns([1, 1.8, 1])
     with centro:
         with st.container(border=True, key="panel_bienvenida"):
-            st.markdown("<div class='titulo-seccion' style='margin:0.2rem 0 0.8rem 0; font-size:1.6rem;'>Tu estantería personal</div>", unsafe_allow_html=True)
-            nombre = st.text_input("¿Cómo te llamas?")
-            if st.button("Entrar a mi estantería", use_container_width=True) and nombre.strip():
-                st.session_state.agente = LibreriaAgent(nombre)
-                st.session_state.vista_actual = "inicio"
-                st.rerun()
+            tab_iniciar, tab_crear = st.tabs(["Iniciar sesión", "Crear cuenta"])
+
+            with tab_iniciar:
+                with st.form("form_login"):
+                    usuario = st.text_input("Nombre de lectora", placeholder="Tu usuario")
+                    clave = st.text_input("Contraseña", type="password", placeholder="Tu contraseña")
+                    if st.form_submit_button("Entrar a mi estantería", use_container_width=True):
+                        ok, nombre_real, msg = db.autenticar_usuario(usuario, clave)
+                        if ok:
+                            st.session_state.agente = LibreriaAgent(nombre_real)
+                            st.session_state.vista_actual = "inicio"
+                            st.rerun()
+                        else:
+                            st.error(msg)
+
+            with tab_crear:
+                with st.form("form_registro"):
+                    nuevo_usr = st.text_input("Elige tu nombre de lectora", placeholder="Ej. Areli")
+                    nueva_clave = st.text_input("Crea una contraseña", type="password", placeholder="Mínimo 4 caracteres")
+                    conf_clave = st.text_input("Confirma tu contraseña", type="password", placeholder="Repite tu contraseña")
+                    if st.form_submit_button("Crear cuenta y entrar", use_container_width=True):
+                        if nueva_clave != conf_clave:
+                            st.error("Las contraseñas no coinciden.")
+                        else:
+                            ok, msg = db.registrar_usuario(nuevo_usr, nueva_clave)
+                            if ok:
+                                st.session_state.agente = LibreriaAgent(nuevo_usr.strip())
+                                st.session_state.vista_actual = "inicio"
+                                st.toast(msg)
+                                st.rerun()
+                            else:
+                                st.error(msg)
 
 
 if "agente" not in st.session_state:
@@ -772,24 +1111,24 @@ if "vista_actual" not in st.session_state:
     st.session_state.vista_actual = "inicio"
 
 if st.session_state.vista_actual != "inicio":
-    top_izq, top_der = st.columns([3.2, 1.5])
+    top_izq, top_der = st.columns([3.4, 1.3])
     with top_izq:
         st.caption(f"Estantería de {agente.nombre}")
     with top_der:
-        if st.button("Volver a la Estantería Principal", use_container_width=True):
+        if st.button("Volver a La Estantería", use_container_width=True):
             _cambiar_frase_dinamica()
             st.session_state.vista_actual = "inicio"
             st.rerun()
 
-st.sidebar.markdown(f"## {agente.nombre}")
-if st.sidebar.button("Estantería Principal", use_container_width=True):
+st.sidebar.markdown(f"### {agente.nombre}")
+if st.sidebar.button("La Estantería", use_container_width=True):
     st.session_state.vista_actual = "inicio"
     st.rerun()
 for tomo in TOMOS_MENU:
     if st.sidebar.button(tomo["boton"], key=f"sb_{tomo['vista']}", use_container_width=True):
         st.session_state.vista_actual = tomo["vista"]
         st.rerun()
-if st.sidebar.button("Cambiar de lectora", use_container_width=True):
+if st.sidebar.button("Cerrar sesión", use_container_width=True):
     st.session_state.clear()
     st.rerun()
 
@@ -802,24 +1141,10 @@ elif vista == "estanteria":
     _render_vista_estanteria_detalle(agente)
 
 elif vista == "recomendador":
-    _banner_pagina("Oráculo Literario", "Tres lecturas elegidas según tus géneros", "♗")
-    generos = st.multiselect("¿Qué géneros te gustan?", GENEROS)
-    if st.button("Recomiéndame 3 libros"):
-        if not generos:
-            st.warning("Elige al menos un género.")
-        else:
-            with st.spinner("Seleccionando 3 ejemplares para ti..."):
-                st.session_state.recs = agente.ejecutar(
-                    "recomendar", generos=generos
-                )
-            if not st.session_state.recs:
-                st.warning("No pude verificar libros ahora. Intenta de nuevo.")
-
-    for i, libro in enumerate(st.session_state.get("recs", [])):
-        ficha(libro, f"rec{i}")
+    _render_recomendador_interactivo(agente)
 
 elif vista == "reconocedor":
-    _banner_pagina("Espejo de Portadas", "Reconocedor en vivo con cámara", "♘")
+    _banner_pagina("Espejo de Portadas", "Reconocedor en vivo con cámara")
     if st.session_state.pop("subir_pagina", False):
         components.html(
             f"<!-- {time.time()} --><script>"
@@ -833,32 +1158,26 @@ elif vista == "reconocedor":
 
     _, centro, _ = st.columns([0.5, 3, 0.5])
     with centro:
-        st.markdown(
-            "<div style='text-align:center; font-size:1.2rem; color:#EBD3C3; margin-bottom:0.8rem;'>"
-            "Muestra la portada de un libro dentro del marco y mantenla quieta 5 segundos.</div>",
-            unsafe_allow_html=True,
-        )
         with st.expander("Buscar por título (opción secundaria)"):
-            titulo_manual = st.text_input("Título del libro", key="titulo_manual")
-            if st.button("Buscar ficha", key="buscar_ficha_manual"):
-                if not titulo_manual.strip():
-                    st.warning("Escribe el título del libro.")
-                else:
-                    with st.spinner("Buscando los datos del libro..."):
-                        st.session_state.libro_manual = agente.ejecutar(
-                            "buscar_por_titulo", titulo=titulo_manual
-                        )
-                    if not st.session_state.libro_manual:
-                        st.warning("No encontré ese libro en el catálogo.")
+            with st.form("form_buscar_manual"):
+                titulo_manual = st.text_input("Título del libro")
+                if st.form_submit_button("Buscar ficha", use_container_width=True):
+                    if not titulo_manual.strip():
+                        st.warning("Escribe el título del libro.")
+                    else:
+                        with st.spinner("Buscando los datos del libro..."):
+                            st.session_state.libro_manual = agente.ejecutar(
+                                "buscar_por_titulo", titulo=titulo_manual
+                            )
+                        if not st.session_state.libro_manual:
+                            st.warning("No encontré ese libro en el catálogo.")
             if st.session_state.get("libro_manual"):
                 ficha(st.session_state.libro_manual, "manual")
 
         activar = st.toggle("Activar cámara", key="toggle_camara")
         if st.session_state.get("libro_vivo"):
-            st.markdown(
-                f"<div style='text-align:center; font-size:1.05rem; color:#EBD3C3;'>Libro detectado con "
-                f"{html.escape(str(st.session_state.libro_vivo.get('fuente_reconocimiento', 'IA')))}</div>",
-                unsafe_allow_html=True,
+            st.caption(
+                f"Libro detectado con {st.session_state.libro_vivo.get('fuente_reconocimiento', 'IA')}"
             )
             ficha(st.session_state.libro_vivo, "vivo")
             _, col_otro, _ = st.columns([1, 1.2, 1])
@@ -873,6 +1192,6 @@ elif vista == "reconocedor":
             st.info("Activa la cámara para escanear un libro.")
 
 elif vista == "bitacora":
-    _banner_pagina("Bitácora del Lector", "Guía y resumen del librero", "♕")
+    _banner_pagina("Bitácora del Lector", "Guía y resumen del librero")
     with st.container(border=True, key="panel_bitacora"):
         st.write(agente.ejecutar("bienvenida"))
