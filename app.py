@@ -4,6 +4,8 @@ import json
 import random
 import sys
 import time
+import urllib.parse
+import urllib.request
 from importlib import import_module
 from pathlib import Path
 
@@ -23,6 +25,8 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+SEGUNDOS_FRASE = 12
+
 FRASES_LECTORES = [
     "Un lector vive mil vidas antes de morir; quien nunca lee vive solo una.",
     "Siempre imaginé que el Paraíso sería algún tipo de biblioteca.",
@@ -39,7 +43,7 @@ ESTILO_MINIMAL = """
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 :root {
-    --bg-papel: rgba(255, 253, 252, 0.84);
+    --bg-papel: rgba(255, 253, 252, 0.88);
     --rosa-palo: #C88A8E;
     --rosa-suave: #F3E5E4;
     --cacao: #3B2824;
@@ -63,7 +67,34 @@ html, body {
     transition: none !important;
 }
 
-/* Ocultar el iframe auxiliar del video para no dejar espacio en blanco */
+/* SÍMBOLO DE ESPADA FINO EN EL BOTÓN DEL SIDEBAR (SIN EMOJI) */
+[data-testid="stIconMaterial"],
+[data-testid="stSidebarCollapseButton"] span,
+[data-testid="stSidebarExpandButton"] span {
+    font-size: 0 !important;
+    color: transparent !important;
+    overflow: hidden !important;
+    max-width: 24px !important;
+    min-width: 24px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+}
+
+[data-testid="stIconMaterial"]::after,
+[data-testid="stSidebarCollapseButton"] span::after,
+[data-testid="stSidebarExpandButton"] span::after {
+    content: "";
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    background-color: #5C3A36;
+    -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M14.5 17.5L3 6V3h3l11.5 11.5'/><path d='M13 19l6-6'/><path d='M16 16l4 4'/><path d='M19 21l2-2'/></svg>") no-repeat center / contain;
+    mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M14.5 17.5L3 6V3h3l11.5 11.5'/><path d='M13 19l6-6'/><path d='M16 16l4 4'/><path d='M19 21l2-2'/></svg>") no-repeat center / contain;
+}
+
+/* Ocultar el iframe auxiliar del video/rotador para no dejar espacio en blanco */
 iframe[title="streamlit_components_v1.html"] {
     height: 0 !important;
     min-height: 0 !important;
@@ -77,21 +108,56 @@ header[data-testid="stHeader"] {
 }
 
 .block-container {
-    max-width: 1140px !important;
+    max-width: 1180px !important;
     padding-top: 2rem !important;
     padding-bottom: 4rem !important;
     background: transparent !important;
 }
 
+/* SIDEBAR FINO Y EDITORIAL */
 section[data-testid="stSidebar"] {
-    background: rgba(249, 240, 238, 0.92) !important;
-    backdrop-filter: blur(10px) !important;
+    background: rgba(251, 243, 241, 0.90) !important;
+    backdrop-filter: blur(12px) !important;
     border-right: 1px solid var(--linea) !important;
+    padding-top: 1.5rem !important;
 }
 
 section[data-testid="stSidebar"] * {
-    color: var(--cacao) !important;
     font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+
+section[data-testid="stSidebar"] h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif !important;
+    font-size: 1.75rem !important;
+    font-weight: 600 !important;
+    color: var(--cacao) !important;
+    padding-bottom: 0.6rem !important;
+    border-bottom: 1px solid var(--linea) !important;
+    margin-bottom: 1rem !important;
+}
+
+section[data-testid="stSidebar"] .stButton > button {
+    background: rgba(255, 252, 250, 0.85) !important;
+    border: 1px solid #DEC7C2 !important;
+    border-radius: 999px !important;
+    padding: 0.48rem 1.15rem !important;
+    min-height: 40px !important;
+    margin-bottom: 0.35rem !important;
+    box-shadow: none !important;
+    white-space: nowrap !important;
+}
+
+section[data-testid="stSidebar"] .stButton > button p,
+section[data-testid="stSidebar"] .stButton > button span {
+    color: #3B2824 !important;
+    font-size: 0.95rem !important;
+    font-weight: 500 !important;
+}
+
+section[data-testid="stSidebar"] .stButton > button:hover {
+    background: #F3E5E4 !important;
+    border-color: #C88A8E !important;
+    transform: none !important;
 }
 
 h1, h2, h3, .stSubheader {
@@ -103,79 +169,108 @@ h1, h2, h3, .stSubheader {
 
 p, label, li, .stMarkdown, .stCaption {
     font-family: 'Plus Jakarta Sans', sans-serif !important;
-    font-size: 1.05rem !important;
-    line-height: 1.68 !important;
+    font-size: 1.1rem !important;
+    line-height: 1.7 !important;
     color: var(--cacao) !important;
 }
 
 .stCaption, small {
-    color: var(--cacao-suave) !important;
+    color: #4D3530 !important;
+    font-size: 1rem !important;
+    font-weight: 500 !important;
 }
 
 /* CABECERA MINIMALISTA CENTRADA */
 .hero-minimal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    padding: 1.2rem 1rem 2rem 1rem;
-    max-width: 760px;
+    padding: 1.2rem 1rem 1.6rem 1rem;
+    max-width: 840px;
     margin: 0 auto;
+    width: 100%;
 }
 
 .kicker-minimal {
+    display: inline-block;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.78rem;
+    font-size: 0.86rem;
     font-weight: 700;
-    letter-spacing: 0.28em;
+    letter-spacing: 0.24em;
     text-transform: uppercase;
-    color: #875A57;
-    margin-bottom: 0.45rem;
+    color: #5C3A36;
+    background: rgba(255, 252, 250, 0.82);
+    padding: 0.34rem 1rem;
+    border-radius: 999px;
+    margin-bottom: 0.65rem;
+    box-shadow: 0 4px 14px rgba(59, 40, 36, 0.06);
 }
 
 .titulo-livelie {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-weight: 600;
-    font-size: clamp(3.2rem, 6vw, 4.9rem);
-    letter-spacing: 0.24em;
+    font-size: clamp(3.5rem, 6.5vw, 5.2rem);
+    letter-spacing: 0.22em;
     line-height: 1.1;
     color: var(--cacao);
-    text-shadow: 0 2px 18px rgba(255, 253, 252, 0.85);
+    text-shadow: 0 2px 22px rgba(255, 253, 252, 0.95), 0 0 8px rgba(255, 253, 252, 0.9);
     margin: 0.2rem 0 1rem 0;
-    padding-left: 0.24em;
+    padding-left: 0.22em;
+    text-align: center;
 }
 
 .linea-fina {
-    width: 56px;
-    height: 1.5px;
+    width: 68px;
+    height: 2px;
     background-color: var(--rosa-palo);
-    margin: 0 auto 1.1rem auto;
+    margin: 0 auto 1.15rem auto;
 }
 
 .frase-editorial {
+    display: inline-block;
+    max-width: 100%;
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-style: italic;
     font-weight: 600;
-    font-size: 1.55rem;
+    font-size: 1.65rem;
     line-height: 1.45;
-    color: #4F3631;
+    color: #3B2824;
+    background: rgba(255, 252, 250, 0.82);
+    padding: 0.42rem 1.4rem;
+    border-radius: 20px;
     text-shadow: 0 1px 12px rgba(255, 253, 252, 0.9);
     margin: 0 auto;
+    text-align: center;
+    transition: opacity 0.45s ease;
 }
 
 /* TARJETAS DE CRISTAL ESMERILADO SUAVE */
 [class*="st-key-panel"] {
     background: var(--bg-papel) !important;
-    backdrop-filter: blur(10px) !important;
+    backdrop-filter: blur(12px) !important;
     border: 1px solid var(--linea) !important;
-    border-radius: 30px !important;
-    padding: 2.2rem 2.4rem !important;
-    box-shadow: 0 18px 45px rgba(59, 40, 36, 0.08) !important;
+    border-radius: 32px !important;
+    padding: 2.3rem 2.5rem !important;
+    box-shadow: 0 20px 48px rgba(59, 40, 36, 0.1) !important;
     margin-bottom: 1.8rem !important;
 }
 
+/* TARJETA ESPECIAL DEL LOGIN */
+[class*="st-key-panel_bienvenida"] {
+    background: rgba(255, 252, 250, 0.92) !important;
+    border: 1px solid #DEC7C2 !important;
+    border-radius: 34px !important;
+    padding: 2.2rem 2.4rem !important;
+    box-shadow: 0 24px 56px rgba(59, 40, 36, 0.14) !important;
+}
+
 div[data-testid="stForm"] {
-    background: rgba(252, 248, 247, 0.86) !important;
+    background: rgba(253, 249, 248, 0.92) !important;
     border: 1px solid var(--linea) !important;
-    border-radius: 24px !important;
-    padding: 1.3rem 1.5rem !important;
+    border-radius: 26px !important;
+    padding: 1.5rem 1.7rem !important;
 }
 
 .repisa-minimal {
@@ -191,6 +286,7 @@ div[data-testid="stForm"] {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: flex-start;
     text-align: center;
     padding: 0.3rem;
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -209,36 +305,42 @@ div[data-testid="stForm"] {
 
 .rol-skill {
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--cacao-suave);
-    margin: 0.9rem 0 0.35rem 0;
+    margin: 0.9rem 0 0.45rem 0;
+    min-height: 2.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-/* BOTONES PÍLDORA */
+/* BOTONES PÍLDORA MÁS GRANDES, ALINEADOS Y SIN CORTES */
 .stButton > button, .stLinkButton > a, div[data-testid="stFormSubmitButton"] > button {
     background: var(--cacao) !important;
     color: #FFFDFC !important;
     border: 1px solid var(--cacao) !important;
     border-radius: 999px !important;
-    padding: 0.62rem 1.4rem !important;
+    padding: 0.82rem 1.45rem !important;
+    min-height: 54px !important;
     font-family: 'Plus Jakarta Sans', sans-serif !important;
-    font-size: 0.95rem !important;
+    font-size: 1.04rem !important;
     font-weight: 600 !important;
-    letter-spacing: 0.02em !important;
-    box-shadow: 0 6px 16px rgba(59, 40, 36, 0.12) !important;
+    letter-spacing: 0.01em !important;
+    box-shadow: 0 8px 20px rgba(59, 40, 36, 0.15) !important;
     transition: all 0.22s ease !important;
+    white-space: nowrap !important;
 }
 
 .stButton > button p, .stLinkButton > a p, .stButton > button span, .stLinkButton > a span,
-div[data-testid="stFormSubmitButton"] > button p,
-section[data-testid="stSidebar"] .stButton button * {
+div[data-testid="stFormSubmitButton"] > button p {
     color: #FFFDFC !important;
     font-family: 'Plus Jakarta Sans', sans-serif !important;
-    font-size: 0.95rem !important;
+    font-size: 1.04rem !important;
     font-weight: 600 !important;
+    white-space: nowrap !important;
 }
 
 .stButton > button:hover, .stLinkButton > a:hover, div[data-testid="stFormSubmitButton"] > button:hover {
@@ -248,10 +350,10 @@ section[data-testid="stSidebar"] .stButton button * {
 }
 
 button[kind="secondary"] {
-    background: rgba(250, 243, 242, 0.92) !important;
+    background: rgba(252, 245, 244, 0.96) !important;
     color: var(--cacao) !important;
-    border: 1px solid var(--linea) !important;
-    box-shadow: none !important;
+    border: 1px solid #D9BEB9 !important;
+    box-shadow: 0 4px 12px rgba(59, 40, 36, 0.06) !important;
 }
 button[kind="secondary"] p {
     color: var(--cacao) !important;
@@ -261,23 +363,38 @@ button[kind="secondary"]:hover {
     border-color: var(--rosa-palo) !important;
 }
 
+[class*="st-key-tomo_btn_"] > button {
+    padding: 0.82rem 0.9rem !important;
+    font-size: 0.98rem !important;
+}
+[class*="st-key-tomo_btn_"] > button p {
+    font-size: 0.98rem !important;
+}
+
 .st-key-tomo_btn_estanteria button { background: #8F5B5E !important; border-color: #8F5B5E !important; }
 .st-key-tomo_btn_recomendador button { background: #9C7263 !important; border-color: #9C7263 !important; }
 .st-key-tomo_btn_reconocedor button { background: #7D5A63 !important; border-color: #7D5A63 !important; }
-.st-key-tomo_btn_bitacora button { background: #5A413B !important; border-color: #5A413B !important; }
+.st-key-tomo_btn_buscador button { background: #5A413B !important; border-color: #5A413B !important; }
 
-/* CAMPOS */
+/* CAMPOS DE TEXTO MÁS CÓMODOS */
 .stTextInput > div > div > input, .stNumberInput > div > div > input, .stTextArea textarea,
 .stMultiSelect > div > div, .stSelectbox > div > div {
-    background-color: #FCF8F7 !important;
-    border: 1px solid var(--linea) !important;
-    border-radius: 18px !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #DEC7C2 !important;
+    border-radius: 20px !important;
+    padding: 0.72rem 1rem !important;
+    min-height: 48px !important;
     color: var(--cacao) !important;
-    font-size: 1.02rem !important;
+    font-size: 1.08rem !important;
+}
+
+.stTextInput > div > div > input:focus, .stTextArea textarea:focus {
+    border-color: #8F5B5E !important;
+    box-shadow: 0 0 0 3px rgba(200, 138, 142, 0.22) !important;
 }
 
 .stat-caja {
-    background: rgba(252, 248, 247, 0.88);
+    background: rgba(252, 248, 247, 0.9);
     border: 1px solid var(--linea);
     border-radius: 22px;
     padding: 1.1rem 0.8rem;
@@ -285,13 +402,13 @@ button[kind="secondary"]:hover {
 }
 .stat-num {
     font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 2.5rem;
+    font-size: 2.6rem;
     font-weight: 600;
     color: var(--cacao);
     line-height: 1.05;
 }
 .stat-txt {
-    font-size: 0.88rem;
+    font-size: 0.94rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     color: var(--cacao-suave);
@@ -321,13 +438,13 @@ button[kind="secondary"]:hover {
 
 button[data-baseweb="tab"] {
     font-family: 'Plus Jakarta Sans', sans-serif !important;
-    font-size: 0.95rem !important;
+    font-size: 1.02rem !important;
     font-weight: 600 !important;
     color: var(--cacao-suave) !important;
-    background: rgba(255, 255, 255, 0.88) !important;
+    background: rgba(255, 255, 255, 0.92) !important;
     border: 1px solid var(--linea) !important;
     border-radius: 999px !important;
-    padding: 0.5rem 1.3rem !important;
+    padding: 0.62rem 1.45rem !important;
     margin-right: 8px;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
@@ -340,13 +457,13 @@ button[data-baseweb="tab"][aria-selected="true"] p {
 }
 
 div[data-testid="stAlert"] {
-    background: rgba(255, 255, 255, 0.90) !important;
+    background: rgba(255, 255, 255, 0.92) !important;
     border: 1px solid var(--rosa-palo) !important;
     border-radius: 20px !important;
 }
 
 div[data-testid="stExpander"] {
-    background: rgba(255, 255, 255, 0.88) !important;
+    background: rgba(255, 255, 255, 0.9) !important;
     border: 1px solid var(--linea) !important;
     border-radius: 22px !important;
 }
@@ -354,33 +471,33 @@ div[data-testid="stExpander"] {
 .ficha-titulo {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-weight: 600;
-    font-size: 2.3rem;
+    font-size: 2.4rem;
     line-height: 1.15;
     color: var(--cacao);
 }
 .ficha-autor {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-style: italic;
-    font-size: 1.38rem;
+    font-size: 1.42rem;
     color: var(--cacao-suave);
     margin-top: 0.15rem;
 }
 .ficha-meta {
-    font-size: 0.96rem;
+    font-size: 1rem;
     color: var(--cacao-suave);
     margin: 0.35rem 0 1rem 0;
 }
 .ficha-label {
-    font-size: 0.82rem;
+    font-size: 0.86rem;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #9E6E6B;
+    color: #8F5B5E;
     margin: 1rem 0 0.4rem 0;
 }
 
 .stLinkButton > a {
-    background: transparent !important;
+    background: rgba(255, 253, 252, 0.92) !important;
     color: var(--cacao) !important;
     border: 1px solid var(--linea) !important;
     box-shadow: none !important;
@@ -404,7 +521,7 @@ img {
 """
 st.markdown(ESTILO_MINIMAL, unsafe_allow_html=True)
 
-# --- VIDEO DE FONDO PERSISTENTE CON CAPA DE NIEBLA SUAVE (SIN PARPADEO) ---
+# --- VIDEO DE FONDO PERSISTENTE + ROTACIÓN AUTOMÁTICA DE FRASES ---
 VIDEO_FONDO = Path(__file__).with_name("fondo.mp4")
 
 
@@ -416,15 +533,19 @@ def _video_base64():
         return None
 
 
-def _montar_fondo_con_niebla():
-    """Inyecta el video y la capa de niebla una sola vez en el documento padre."""
+def _montar_fondo_y_rotador_frases(segundos=12):
+    """Inyecta el video una sola vez y cambia la frase sola cada N segundos sin recargar."""
     b64 = _video_base64()
     src_js = json.dumps(f"data:video/mp4;base64,{b64}") if b64 else "null"
+    frases_js = json.dumps(FRASES_LECTORES, ensure_ascii=False)
+    intervalo_ms = max(2, int(segundos)) * 1000
     components.html(
         f"""
         <script>
         (function() {{
             const doc = window.parent.document;
+            const win = window.parent;
+
             if (!doc.getElementById('livelie-bg-layer')) {{
                 const wrap = doc.createElement('div');
                 wrap.id = 'livelie-bg-layer';
@@ -442,7 +563,6 @@ def _montar_fondo_con_niebla():
                     wrap.appendChild(vid);
                 }}
 
-                // Capa de niebla cálida suave que permite ver el video con claridad
                 const niebla = doc.createElement('div');
                 niebla.style.cssText =
                     'position:fixed;inset:0;' +
@@ -453,6 +573,27 @@ def _montar_fondo_con_niebla():
 
                 doc.body.prepend(wrap);
             }}
+
+            win.__livelieFrases = {frases_js};
+            if (win.__livelieFraseTimer) {{
+                win.clearInterval(win.__livelieFraseTimer);
+            }}
+            win.__livelieFraseTimer = win.setInterval(function() {{
+                const lista = win.__livelieFrases || [];
+                if (!lista.length) return;
+                const els = doc.querySelectorAll('.frase-editorial');
+                if (!els.length) return;
+                const actualTexto = (els[0].textContent || '').replace(/^[«“]|[»”]$/g, '').trim();
+                const idxActual = lista.indexOf(actualTexto);
+                const siguiente = lista[(idxActual + 1 + lista.length) % lista.length];
+                els.forEach(function(el) {{
+                    el.style.opacity = '0';
+                    win.setTimeout(function() {{
+                        el.textContent = '«' + siguiente + '»';
+                        el.style.opacity = '1';
+                    }}, 320);
+                }});
+            }}, {intervalo_ms});
         }})();
         </script>
         """,
@@ -460,7 +601,7 @@ def _montar_fondo_con_niebla():
     )
 
 
-_montar_fondo_con_niebla()
+_montar_fondo_y_rotador_frases(segundos=SEGUNDOS_FRASE)
 
 GENEROS = [
     "Fantasía",
@@ -478,16 +619,10 @@ GENEROS = [
 ]
 
 
-def _obtener_frase_dinamica():
-    if "frase_actual" not in st.session_state:
-        st.session_state.frase_actual = random.choice(FRASES_LECTORES)
-    return st.session_state.frase_actual
-
-
-def _cambiar_frase_dinamica():
-    actual = st.session_state.get("frase_actual")
-    opciones = [f for f in FRASES_LECTORES if f != actual]
-    st.session_state.frase_actual = random.choice(opciones)
+def _obtener_frase_inicial():
+    if "frase_inicial" not in st.session_state:
+        st.session_state.frase_inicial = random.choice(FRASES_LECTORES)
+    return st.session_state.frase_inicial
 
 
 def _portada_editorial_svg(titulo_linea1, titulo_linea2, subtitulo, fondo, acento):
@@ -507,6 +642,7 @@ def _portada_editorial_svg(titulo_linea1, titulo_linea2, subtitulo, fondo, acent
     """
     b64 = base64.b64encode(svg.encode("utf-8")).decode("utf-8")
     return f"data:image/svg+xml;base64,{b64}"
+
 
 TOMOS_MENU = [
     {
@@ -552,20 +688,6 @@ TOMOS_MENU = [
 ]
 
 
-def _libro_guardado_a_ficha(l):
-    """Adapta un registro de SQLite al formato esperado por ficha()."""
-    return {
-        "titulo": l.get("titulo") or "Sin título",
-        "autor": l.get("autor") or "Autor desconocido",
-        "sinopsis": l.get("sinopsis") or "Sin sinopsis registrada.",
-        "fecha": l.get("fecha_publicacion") or "",
-        "genero": l.get("genero") or "Literatura",
-        "calificacion": l.get("calificacion"),
-        "num_calificaciones": l.get("num_calificaciones") or 0,
-        "portada": l.get("portada_url") or "",
-        "isbn": l.get("isbn") or "",
-        "sinopsis_fuente": "catálogo guardado",
-    }
 def _porcentaje_lectura(actual, total):
     total = max(1, int(total or 1))
     actual = max(0, min(int(actual or 0), total))
@@ -591,9 +713,9 @@ def _banner_pagina(titulo, subtitulo):
     st.markdown(
         f"<div class='hero-minimal' style='padding:0.4rem 1rem 1.4rem 1rem;'>"
         f"<div class='kicker-minimal'>LIVÉLIE · ESTUDIO LITERARIO</div>"
-        f"<h1 style='font-size:2.7rem; margin:0.2rem 0 0.5rem 0;'>{html.escape(titulo)}</h1>"
+        f"<h1 style='font-size:3.15rem; margin:0.2rem 0 0.5rem 0; text-shadow: 0 2px 18px rgba(255,253,252,0.92);'>{html.escape(titulo)}</h1>"
         f"<div class='linea-fina'></div>"
-        f"<div class='frase-editorial' style='font-size:1.3rem;'>{html.escape(subtitulo)}</div>"
+        f"<div class='frase-editorial' style='font-size:1.4rem;'>{html.escape(subtitulo)}</div>"
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -604,7 +726,7 @@ def _render_estanteria_principal(agente):
     leyendo = agente.ejecutar("estanteria", estado="leyendo")
     terminados = agente.ejecutar("estanteria", estado="terminado")
 
-    frase = _obtener_frase_dinamica()
+    frase = _obtener_frase_inicial()
     st.markdown(
         f"<div class='hero-minimal'>"
         f"<div class='kicker-minimal'>BIBLIOTECA DE {html.escape(agente.nombre.upper())}</div>"
@@ -638,7 +760,6 @@ def _render_estanteria_principal(agente):
                     key=f"tomo_btn_{tomo['vista']}",
                     use_container_width=True,
                 ):
-                    _cambiar_frase_dinamica()
                     st.session_state.vista_actual = tomo["vista"]
                     st.rerun()
 
@@ -665,12 +786,75 @@ def _render_estanteria_principal(agente):
             )
 
 
+def _parece_espanol(texto):
+    t = (texto or "").lower().strip()
+    if not t:
+        return True
+    palabras_es = {
+        " el ", " la ", " los ", " las ", " un ", " una ", " de ", " del ",
+        " en ", " por ", " para ", " con ", " que ", " y ", " su ", " sus ",
+        " historia ", " novela ", " mundo ", " vida ", " capítulo ",
+    }
+    padded = f" {t} "
+    aciertos = sum(1 for p in palabras_es if p in padded)
+    caracteres_es = sum(1 for c in t if c in "áéíóúñ¿¡")
+    return aciertos >= 3 or caracteres_es >= 2
+
+
+@st.cache_data(show_spinner=False)
+def _traducir_sinopsis_es(texto):
+    limpio = (texto or "").strip()
+    if not limpio or _parece_espanol(limpio):
+        return limpio
+
+    try:
+        trozos = [limpio[i : i + 450] for i in range(0, len(limpio), 450)]
+        partes_traducidas = []
+        for trozo in trozos[:4]:
+            url = (
+                "https://api.mymemory.translated.net/get?q="
+                + urllib.parse.quote(trozo)
+                + "&langpair=en|es"
+            )
+            req = urllib.request.Request(url, headers={"User-Agent": "LIVELIE/1.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            trad = ((data.get("responseData") or {}).get("translatedText") or "").strip()
+            if trad and "MYMEMORY WARNING" not in trad.upper():
+                partes_traducidas.append(trad)
+            else:
+                partes_traducidas.append(trozo)
+        resultado = " ".join(partes_traducidas).strip()
+        if resultado:
+            return resultado
+    except Exception:
+        pass
+
+    return limpio
+
+
 def _sinopsis_corta(texto, limite=260):
     texto = (texto or "").strip()
     if len(texto) <= limite:
         return texto, False
     corte = texto[:limite].rsplit(" ", 1)[0].rstrip(",.;:—- ")
     return corte + "…", True
+
+
+def _libro_guardado_a_ficha(l):
+    """Adapta un registro de SQLite al formato esperado por ficha()."""
+    return {
+        "titulo": l.get("titulo") or "Sin título",
+        "autor": l.get("autor") or "Autor desconocido",
+        "sinopsis": l.get("sinopsis") or "Sin sinopsis registrada.",
+        "fecha": l.get("fecha_publicacion") or "",
+        "genero": l.get("genero") or "Literatura",
+        "calificacion": l.get("calificacion"),
+        "num_calificaciones": l.get("num_calificaciones") or 0,
+        "portada": l.get("portada_url") or "",
+        "isbn": l.get("isbn") or "",
+        "sinopsis_fuente": "catálogo guardado",
+    }
 
 
 def ficha(libro, clave):
@@ -712,10 +896,17 @@ def ficha(libro, clave):
             for col, (tienda, url) in zip(cols, enlaces.items()):
                 col.link_button(tienda, url, use_container_width=True)
 
-            corta, hay_mas = _sinopsis_corta(libro["sinopsis"])
+            sinopsis_raw = (libro.get("sinopsis") or "").strip()
+            sinopsis_es = _traducir_sinopsis_es(sinopsis_raw)
+            fue_traducida = bool(sinopsis_raw and sinopsis_es and sinopsis_es != sinopsis_raw)
+
+            corta, hay_mas = _sinopsis_corta(sinopsis_es)
             st.markdown("<div class='ficha-label'>Sinopsis</div>", unsafe_allow_html=True)
             completa = hay_mas and st.checkbox("Leer sinopsis completa", key=f"{clave}_sinopsis")
-            st.write(libro["sinopsis"] if completa else corta)
+            st.write(sinopsis_es if completa else corta)
+
+            if fue_traducida:
+                st.caption("Traducción automática al español.")
             if libro.get("sinopsis_fuente"):
                 st.caption(f"Fuente: {libro['sinopsis_fuente']}")
 
@@ -856,6 +1047,9 @@ def escanear():
 
 @st.fragment
 def _tarjeta_libro_estanteria(agente, l, estado, estados):
+    ficha_abierta_id = st.session_state.get("ficha_guardada_id")
+    esta_abierta = ficha_abierta_id == l["id"]
+
     with st.container(border=True, key=f"panel_libro_{estado}_{l['id']}"):
         c1, c2, c3 = st.columns([1, 3.2, 1.5], gap="large")
         with c1:
@@ -912,6 +1106,16 @@ def _tarjeta_libro_estanteria(agente, l, estado, estados):
                 st.info(f"Nota guardada: «{l['nota_lectura']}»")
 
         with c3:
+            etiqueta_ficha = "Ocultar ficha" if esta_abierta else "Ver ficha"
+            if st.button(
+                etiqueta_ficha,
+                key=f"ficha_btn_{estado}_{l['id']}",
+                type="primary" if esta_abierta else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.ficha_guardada_id = None if esta_abierta else l["id"]
+                st.rerun(scope="fragment")
+
             if estado == "quiero_leer":
                 if st.button(
                     "Empezar lectura",
@@ -945,12 +1149,18 @@ def _tarjeta_libro_estanteria(agente, l, estado, estados):
                 key=f"rm_{estado}_{l['id']}",
                 use_container_width=True,
             ):
+                if st.session_state.get("ficha_guardada_id") == l["id"]:
+                    st.session_state.ficha_guardada_id = None
                 agente.ejecutar("quitar", libro_id=l["id"])
                 st.rerun(scope="app")
 
+        if esta_abierta:
+            st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+            ficha(_libro_guardado_a_ficha(l), f"guardado_{estado}_{l['id']}")
+
 
 def _render_vista_estanteria_detalle(agente):
-    _banner_pagina("Mi Estantería", "Organiza tus repisas y registra en qué página vas")
+    _banner_pagina("Mi Estantería", "Organiza tus repisas, abre fichas y registra tu avance")
 
     listas = {est: agente.ejecutar("estanteria", estado=est) for est in db.ESTADOS}
     tabs_labels = [f"{db.ESTADOS[est]} ({len(listas[est])})" for est in db.ESTADOS]
@@ -990,6 +1200,15 @@ def _render_vista_estanteria_detalle(agente):
                                 f"</div>",
                                 unsafe_allow_html=True,
                             )
+                            abierta = st.session_state.get("ficha_guardada_id") == l["id"]
+                            if col.button(
+                                "Ocultar ficha" if abierta else "Ver ficha",
+                                key=f"nicho_ficha_{estado}_{l['id']}",
+                                type="secondary",
+                                use_container_width=True,
+                            ):
+                                st.session_state.ficha_guardada_id = None if abierta else l["id"]
+                                st.rerun()
                     st.markdown("<div class='repisa-minimal'></div>", unsafe_allow_html=True)
 
             for l in libros:
@@ -1057,23 +1276,31 @@ def _render_recomendador_interactivo(agente):
 def pantalla_bienvenida():
     db.init_db()
     st.markdown(
-        f"<div class='hero-minimal'>"
+        f"<div class='hero-minimal' style='padding-bottom:1.2rem;'>"
         f"<div class='kicker-minimal'>ESTUDIO LITERARIO</div>"
         f"<div class='titulo-livelie'>LIVÉLIE</div>"
         f"<div class='linea-fina'></div>"
-        f"<div class='frase-editorial'>«{_obtener_frase_dinamica()}»</div>"
+        f"<div class='frase-editorial'>«{html.escape(_obtener_frase_inicial())}»</div>"
         f"</div>",
         unsafe_allow_html=True,
     )
-    _, centro, _ = st.columns([1, 1.8, 1])
+    _, centro, _ = st.columns([0.75, 2.2, 0.75])
     with centro:
         with st.container(border=True, key="panel_bienvenida"):
+            st.markdown(
+                "<div style='text-align:center; margin-bottom:1.1rem;'>"
+                "<div class='ficha-label' style='margin:0 0 0.25rem 0;'>Bienvenida a tu rincón de lectura</div>"
+                "<div style='font-family:\"Cormorant Garamond\", Georgia, serif; font-size:2rem; font-weight:600; color:#3B2824;'>Tu estantería personal</div>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
             tab_iniciar, tab_crear = st.tabs(["Iniciar sesión", "Crear cuenta"])
 
             with tab_iniciar:
                 with st.form("form_login"):
                     usuario = st.text_input("Nombre de lectora", placeholder="Tu usuario")
                     clave = st.text_input("Contraseña", type="password", placeholder="Tu contraseña")
+                    st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
                     if st.form_submit_button("Entrar a mi estantería", use_container_width=True):
                         ok, nombre_real, msg = db.autenticar_usuario(usuario, clave)
                         if ok:
@@ -1088,6 +1315,7 @@ def pantalla_bienvenida():
                     nuevo_usr = st.text_input("Elige tu nombre de lectora", placeholder="Ej. Areli")
                     nueva_clave = st.text_input("Crea una contraseña", type="password", placeholder="Mínimo 4 caracteres")
                     conf_clave = st.text_input("Confirma tu contraseña", type="password", placeholder="Repite tu contraseña")
+                    st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
                     if st.form_submit_button("Crear cuenta y entrar", use_container_width=True):
                         if nueva_clave != conf_clave:
                             st.error("Las contraseñas no coinciden.")
@@ -1111,12 +1339,15 @@ if "vista_actual" not in st.session_state:
     st.session_state.vista_actual = "inicio"
 
 if st.session_state.vista_actual != "inicio":
-    top_izq, top_der = st.columns([3.4, 1.3])
+    top_izq, top_der = st.columns([2.7, 1.8], vertical_alignment="center")
     with top_izq:
-        st.caption(f"Estantería de {agente.nombre}")
+        st.markdown(
+            f"<span class='kicker-minimal' style='margin:0; font-size:0.84rem; letter-spacing:0.16em;'>"
+            f"Estantería de {html.escape(agente.nombre)}</span>",
+            unsafe_allow_html=True,
+        )
     with top_der:
         if st.button("Volver a La Estantería", use_container_width=True):
-            _cambiar_frase_dinamica()
             st.session_state.vista_actual = "inicio"
             st.rerun()
 
@@ -1158,22 +1389,6 @@ elif vista == "reconocedor":
 
     _, centro, _ = st.columns([0.5, 3, 0.5])
     with centro:
-        with st.expander("Buscar por título (opción secundaria)"):
-            with st.form("form_buscar_manual"):
-                titulo_manual = st.text_input("Título del libro")
-                if st.form_submit_button("Buscar ficha", use_container_width=True):
-                    if not titulo_manual.strip():
-                        st.warning("Escribe el título del libro.")
-                    else:
-                        with st.spinner("Buscando los datos del libro..."):
-                            st.session_state.libro_manual = agente.ejecutar(
-                                "buscar_por_titulo", titulo=titulo_manual
-                            )
-                        if not st.session_state.libro_manual:
-                            st.warning("No encontré ese libro en el catálogo.")
-            if st.session_state.get("libro_manual"):
-                ficha(st.session_state.libro_manual, "manual")
-
         activar = st.toggle("Activar cámara", key="toggle_camara")
         if st.session_state.get("libro_vivo"):
             st.caption(
@@ -1191,7 +1406,24 @@ elif vista == "reconocedor":
         else:
             st.info("Activa la cámara para escanear un libro.")
 
-elif vista == "bitacora":
-    _banner_pagina("Bitácora del Lector", "Guía y resumen del librero")
-    with st.container(border=True, key="panel_bitacora"):
-        st.write(agente.ejecutar("bienvenida"))
+elif vista == "buscador":
+    _banner_pagina("Archivo Literario", "Busca un libro por título y consulta su ficha completa")
+    with st.container(border=True, key="panel_buscador"):
+        with st.form("form_buscador_catalogo"):
+            titulo_busqueda = st.text_input(
+                "Título del libro",
+                placeholder="Ej. Orgullo y prejuicio, La sombra del viento...",
+            )
+            if st.form_submit_button("Buscar libro", use_container_width=True):
+                if not titulo_busqueda.strip():
+                    st.warning("Escribe el título del libro que deseas buscar.")
+                else:
+                    with st.spinner("Buscando ficha en el catálogo..."):
+                        st.session_state.libro_buscado = agente.ejecutar(
+                            "buscar_por_titulo", titulo=titulo_busqueda
+                        )
+                    if not st.session_state.libro_buscado:
+                        st.warning("No encontré ese libro en el catálogo.")
+
+    if st.session_state.get("libro_buscado"):
+        ficha(st.session_state.libro_buscado, "buscador_ficha")
