@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS estanterias (
     usuario_id INTEGER NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
     libro_id INTEGER NOT NULL REFERENCES libros (id) ON DELETE CASCADE,
     estado TEXT NOT NULL CHECK (estado IN ('quiero_leer', 'leyendo', 'terminado')),
+    pagina_actual INTEGER NOT NULL DEFAULT 0,
+    paginas_total INTEGER NOT NULL DEFAULT 300,
+    nota_lectura TEXT NOT NULL DEFAULT '',
     fecha_agregado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (usuario_id, libro_id)
 );
@@ -52,6 +55,22 @@ def conexion():
 def init_db():
     with conexion() as con:
         con.executescript(SCHEMA)
+        columnas = {
+            row["name"]
+            for row in con.execute("PRAGMA table_info(estanterias)").fetchall()
+        }
+        if "pagina_actual" not in columnas:
+            con.execute(
+                "ALTER TABLE estanterias ADD COLUMN pagina_actual INTEGER NOT NULL DEFAULT 0"
+            )
+        if "paginas_total" not in columnas:
+            con.execute(
+                "ALTER TABLE estanterias ADD COLUMN paginas_total INTEGER NOT NULL DEFAULT 300"
+            )
+        if "nota_lectura" not in columnas:
+            con.execute(
+                "ALTER TABLE estanterias ADD COLUMN nota_lectura TEXT NOT NULL DEFAULT ''"
+            )
 
 
 def obtener_o_crear_usuario(nombre):
@@ -100,12 +119,36 @@ def agregar_a_estanteria(usuario_id, libro, estado):
         )
 
 
-def mover(usuario_id, libro_id, estado):
+def actualizar_progreso(usuario_id, libro_id, pagina_actual, paginas_total, nota_lectura=""):
+    total = max(1, int(paginas_total or 1))
+    actual = max(0, min(int(pagina_actual or 0), total))
     with conexion() as con:
         con.execute(
-            "UPDATE estanterias SET estado = ? WHERE usuario_id = ? AND libro_id = ?",
-            (estado, usuario_id, libro_id),
+            """
+            UPDATE estanterias
+            SET pagina_actual = ?, paginas_total = ?, nota_lectura = ?
+            WHERE usuario_id = ? AND libro_id = ?
+            """,
+            (actual, total, nota_lectura or "", usuario_id, libro_id),
         )
+
+
+def mover(usuario_id, libro_id, estado):
+    with conexion() as con:
+        if estado == "terminado":
+            con.execute(
+                """
+                UPDATE estanterias
+                SET estado = ?, pagina_actual = paginas_total
+                WHERE usuario_id = ? AND libro_id = ?
+                """,
+                (estado, usuario_id, libro_id),
+            )
+        else:
+            con.execute(
+                "UPDATE estanterias SET estado = ? WHERE usuario_id = ? AND libro_id = ?",
+                (estado, usuario_id, libro_id),
+            )
 
 
 def quitar(usuario_id, libro_id):
@@ -120,7 +163,7 @@ def listar(usuario_id, estado):
     with conexion() as con:
         filas = con.execute(
             """
-            SELECT l.*, e.estado 
+            SELECT l.*, e.estado, e.pagina_actual, e.paginas_total, e.nota_lectura
             FROM estanterias e 
             JOIN libros l ON l.id = e.libro_id
             WHERE e.usuario_id = ? AND e.estado = ? 
