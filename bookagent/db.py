@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS estanterias (
 """
 
 
+# abre la base de datos guarda los cambios al terminar y la cierra solita
 @contextmanager
 def conexion():
     con = sqlite3.connect(config.DB_PATH)
@@ -56,6 +57,7 @@ def conexion():
         con.close()
 
 
+# crea las tablas si no existen y agrega las columnas nuevas si faltan
 def init_db():
     with conexion() as con:
         con.executescript(SCHEMA)
@@ -90,6 +92,7 @@ def init_db():
             )
 
 
+# revuelve la contraseña con un codigo secreto para que nadie la pueda leer
 def _hash_password(password: str, salt_hex: str) -> str:
     dk = hashlib.pbkdf2_hmac(
         "sha256",
@@ -100,6 +103,7 @@ def _hash_password(password: str, salt_hex: str) -> str:
     return dk.hex()
 
 
+# crea una cuenta nueva revisa que el nombre y contraseña sirvan y los guarda
 def registrar_usuario(nombre: str, password: str):
     nombre_limpio = nombre.strip()
     if len(nombre_limpio) < 2:
@@ -133,6 +137,7 @@ def registrar_usuario(nombre: str, password: str):
         return True, "Cuenta creada con éxito."
 
 
+# revisa si el usuario existe y si su contraseña coincide para dejarlo entrar
 def autenticar_usuario(nombre: str, password: str):
     nombre_limpio = nombre.strip()
     if not nombre_limpio or not password:
@@ -164,6 +169,7 @@ def autenticar_usuario(nombre: str, password: str):
         return True, fila["nombre"], "Bienvenida de nuevo."
 
 
+# busca el numero de id del usuario o lo crea sin contraseña si no existia
 def obtener_o_crear_usuario(nombre):
     with conexion() as con:
         con.execute("INSERT OR IGNORE INTO usuarios (nombre) VALUES (?)", (nombre,))
@@ -172,6 +178,7 @@ def obtener_o_crear_usuario(nombre):
         ).fetchone()["id"]
 
 
+# mete el libro a la base de datos si no estaba y te regresa su numero de id
 def guardar_libro(libro):
     with conexion() as con:
         con.execute(
@@ -197,6 +204,7 @@ def guardar_libro(libro):
         ).fetchone()["id"]
 
 
+# guarda el libro en la estanteria del usuario o le cambia el estado si ya lo tenia
 def agregar_a_estanteria(usuario_id, libro, estado):
     libro_id = guardar_libro(libro)
     with conexion() as con:
@@ -210,6 +218,7 @@ def agregar_a_estanteria(usuario_id, libro, estado):
         )
 
 
+# guarda en que pagina vas el total de paginas y tu nota del libro
 def actualizar_progreso(usuario_id, libro_id, pagina_actual, paginas_total, nota_lectura=""):
     total = max(1, int(paginas_total or 1))
     actual = max(0, min(int(pagina_actual or 0), total))
@@ -224,6 +233,7 @@ def actualizar_progreso(usuario_id, libro_id, pagina_actual, paginas_total, nota
         )
 
 
+# cambia el libro de repisa y si ya lo terminaste llena las paginas al maximo
 def mover(usuario_id, libro_id, estado):
     with conexion() as con:
         if estado == "terminado":
@@ -242,6 +252,7 @@ def mover(usuario_id, libro_id, estado):
             )
 
 
+# borra el libro de la estanteria del usuario
 def quitar(usuario_id, libro_id):
     with conexion() as con:
         con.execute(
@@ -250,6 +261,7 @@ def quitar(usuario_id, libro_id):
         )
 
 
+# saca la lista de todos los libros que el usuario tiene en una repisa
 def listar(usuario_id, estado):
     with conexion() as con:
         filas = con.execute(

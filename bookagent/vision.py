@@ -43,6 +43,7 @@ _client = None
 _ocr = None
 
 
+# recorta la foto de la camara para quedarse solo con el cuadrito del centro donde pones el libro
 def zona_marco(frame):
     """Recorta exactamente el rectángulo guía vertical que se dibuja en pantalla."""
     alto, ancho = frame.shape[:2]
@@ -51,6 +52,7 @@ def zona_marco(frame):
     return frame[y1:y2, x1:x2]
 
 
+# prende la conexion con gemini usando tu llave secreta si es que pusiste una valida
 def _get_client():
     global _client
     if _client is None:
@@ -63,6 +65,7 @@ def _get_client():
     return _client
 
 
+# achica la foto y la convierte a archivo jpg en memoria para poder mandarla por internet
 def frame_a_bytes(frame, ancho=768):
     if cv2 is None:
         raise RuntimeError("OpenCV no está instalado. Instala opencv-python.")
@@ -73,6 +76,7 @@ def frame_a_bytes(frame, ancho=768):
     return buf.tobytes()
 
 
+# agranda la portada le sube el contraste y lee todas las letras de arriba abajo
 def leer_texto_portada_nitido(frame):
     """Extrae texto grande y pequeño (como el autor o subtítulos) mejorando contraste y nitidez."""
     global _ocr
@@ -106,6 +110,7 @@ def leer_texto_portada_nitido(frame):
     return [texto for _, texto in items]
 
 
+# saca las letras de la imagen y se las pasa a groq para que adivine que libro es
 def _identificar_con_ocr_y_groq(frame):
     """Lee toda la portada con RapidOCR mejorado y la interpreta con Groq."""
     textos = leer_texto_portada_nitido(frame)
@@ -127,11 +132,12 @@ def _identificar_con_ocr_y_groq(frame):
     datos = llm.extraer_json(resp)
     titulo = datos.get("titulo")
     if datos.get("es_libro") and isinstance(titulo, str) and titulo.strip():
-        datos["fuente"] = "OCR + Groq"
+        datos["fuente"] = "LIVELIE OCR+Groq"
         return datos
     return None
 
 
+# intenta ver la foto primero con gemini y si no hay llave o falla usa el lector de letras con groq
 def identificar_portada(frame):
     """Usa Gemini si la API key AIza... está configurada; si no, usa RapidOCR nítido + Groq."""
     client = _get_client()
@@ -163,6 +169,7 @@ def identificar_portada(frame):
     return None
 
 
+# escanea el cuadrito buscando un codigo de barras y revisa que sean los numeros validos de un libro
 def leer_isbn(frame):
     """Busca un código de barras ISBN con OpenCV."""
     global _detector

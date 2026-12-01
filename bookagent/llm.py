@@ -23,6 +23,7 @@ _client = None
 _modelo_activo = None
 
 
+# prende la conexion con groq usando tu llave secreta del archivo .env
 def cliente():
     global _client
     if _client is None:
@@ -34,6 +35,7 @@ def cliente():
     return _client
 
 
+# pregunta a groq que cerebros de ia estan prendidos en tu cuenta y escoge el mejor
 def obtener_modelo_valido():
     """Consulta la API de Groq y elige un modelo realmente habilitado en tu cuenta."""
     global _modelo_activo
@@ -72,12 +74,14 @@ def obtener_modelo_valido():
     return "openai/gpt-oss-120b"
 
 
+# borra lo que la ia penso en voz alta para dejar solo la respuesta limpia
 def quitar_pensamiento(texto):
     return re.sub(
         r"<think>[\s\S]*?</think>", "", texto or "", flags=re.IGNORECASE
     ).strip()
 
 
+# limpia el texto de la ia y saca los datos ordenados con llaves para que python los entienda
 def extraer_json(texto):
     texto = quitar_pensamiento(texto)
     texto = re.sub(r"```(?:json)?", "", texto, flags=re.IGNORECASE).strip()
@@ -90,6 +94,7 @@ def extraer_json(texto):
         raise ValueError(f"JSON inválido del modelo: {e}")
 
 
+# manda tu mensaje a la ia reintenta hasta 3 veces si falla o se satura y te regresa la respuesta limpia
 def chat(messages, model=None, temperature=0.4, max_tokens=1500, json_mode=True):
     global _modelo_activo
     modelo_usar = model or obtener_modelo_valido()

@@ -16,11 +16,14 @@ HEADERS_WEB = {
 }
 
 
+# mide que tanto se parecen dos letras o frases del 0 al 1
 def _sim(a, b):
     return SequenceMatcher(None, (a or "").lower(), (b or "").lower()).ratio()
 
 
+# revisa si el nombre del libro que salio si es el mismo que buscabas
 def titulos_coinciden(titulo, candidato, min_similitud=0.68):
+    # limpia las letras quita mayusculas acentos y signos
     def normalizar(texto):
         texto = unicodedata.normalize("NFKD", (texto or "").casefold())
         texto = "".join(
@@ -56,6 +59,7 @@ def titulos_coinciden(titulo, candidato, min_similitud=0.68):
     return coincidencia >= 0.75 and similitud >= min_similitud
 
 
+# revisa si es una caja con varios libros juntos para ignorarlo
 def es_paquete(titulo):
     return bool(
         re.search(
@@ -65,6 +69,7 @@ def es_paquete(titulo):
     )
 
 
+# saca el link de la foto de portada que te da google
 def _extraer_portada_google(item):
     links = item.get("volumeInfo", {}).get("imageLinks", {})
     url = (
@@ -77,6 +82,7 @@ def _extraer_portada_google(item):
     return url.replace("http://", "https://").replace("&edge=curl", "")
 
 
+# busca el libro en google quita las cajas de varios libros y pone primero los que tienen foto
 def _google_lista(titulo, autor, isbn, min_similitud=0.5):
     if isbn:
         q = f"isbn:{isbn}"
@@ -121,6 +127,7 @@ def _google_lista(titulo, autor, isbn, min_similitud=0.5):
     return filtrados
 
 
+# busca el libro en open library hace la misma limpieza y acomoda primero los que tienen foto
 def _openlibrary_lista(titulo, autor, isbn, min_similitud=0.5):
     params = {
         "limit": 10,
@@ -164,8 +171,8 @@ def _openlibrary_lista(titulo, autor, isbn, min_similitud=0.5):
     return filtrados
 
 
+# se mete a amazon a robarse el link de la foto del libro
 def _buscar_portada_amazon(consulta):
-    """Busca la portada exacta en Amazon México y Amazon US usando consulta precisa."""
     for dominio in ("https://www.amazon.com.mx", "https://www.amazon.com"):
         url = f"{dominio}/s?k={quote_plus(consulta)}&i=stripbooks"
         try:
@@ -185,8 +192,8 @@ def _buscar_portada_amazon(consulta):
     return ""
 
 
+# busca imagenes en internet viendo que esten paradas como libro y tengan palabras del titulo
 def _buscar_portada_web_exacta(consultas, palabras_clave):
-    """Busca portada real en DuckDuckGo Images validando título y proporción vertical de libro."""
     for consulta in consultas:
         if not consulta:
             continue
@@ -211,7 +218,6 @@ def _buscar_portada_web_exacta(consultas, palabras_clave):
                     titulo_img = (item.get("title") or "").lower()
                     w = int(item.get("width") or 0)
                     h = int(item.get("height") or 0)
-                    # Verificar formato válido, proporción vertical de libro (alto > ancho) y coincidencia de texto
                     es_vertical = (h > w) if (w and h) else True
                     coincide_texto = any(p in titulo_img for p in palabras_clave)
                     if (
@@ -224,6 +230,8 @@ def _buscar_portada_web_exacta(consultas, palabras_clave):
         except Exception:
             pass
     return ""
+
+
 PORTADAS_EXACTAS = {
     "contracara": "https://www.greenlibros.com/cdn/shop/files/Cara_a_Cara_Face_Off_242447133_grande.jpg?v=1776216243",
     "cara a cara": "https://www.greenlibros.com/cdn/shop/files/Cara_a_Cara_Face_Off_242447133_grande.jpg?v=1776216243",
@@ -231,10 +239,10 @@ PORTADAS_EXACTAS = {
 }
 
 
+# plan b cuando no salio foto busca en links fijos otras formas de escribir el nombre o en internet
 def buscar_portada_extra(
     titulo, autor, titulo_alternativo="", autor_impreso="", preferir_exacta=False
 ):
-    """Busca portada oficial verificando coincidencia real de título."""
     for candidato in (titulo, titulo_alternativo):
         clave = re.sub(r"[^a-z0-9]+", " ", (candidato or "").lower()).strip()
         for k, url_exacta in PORTADAS_EXACTAS.items():
@@ -260,7 +268,6 @@ def buscar_portada_extra(
         variantes_api.append(f'intitle:"{t}"')
     variantes_api = list(dict.fromkeys(variantes_api))
 
-    # 1. Buscar en Google Books y Open Library validando que el título sí coincida
     for q in variantes_api:
         try:
             r = requests.get(
@@ -302,7 +309,6 @@ def buscar_portada_extra(
         except requests.RequestException:
             pass
 
-    # 2. Respaldo web filtrado por título y proporción vertical de libro
     consultas_web = []
     for t in (titulo, titulo_alternativo):
         t = (t or "").strip()
@@ -319,6 +325,8 @@ def buscar_portada_extra(
     consultas_web = list(dict.fromkeys(consultas_web))
     return _buscar_portada_web_exacta(consultas_web[:6], palabras_clave)
 
+
+# arma los links directos para ir a comprar el libro en amazon y mercado libre
 def enlaces_compra(titulo, autor="", isbn=""):
     q = f"{titulo} {autor}".strip()
     slug = "-".join(q.lower().split())
@@ -328,8 +336,8 @@ def enlaces_compra(titulo, autor="", isbn=""):
     }
 
 
+# la jefa de todo busca el libro en dos lados al mismo tiempo junta los datos y arma la ficha
 def buscar_libro(titulo=None, autor=None, isbn=None, min_similitud=0.5):
-    """Devuelve la ficha del libro buscando portada en todas las ediciones y tiendas."""
     if not (titulo or isbn):
         return None
 

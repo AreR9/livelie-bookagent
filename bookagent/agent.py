@@ -1,7 +1,7 @@
 from . import db
 from .skills import SKILL_CATALOG
 
-
+#aqui usamsos la clase libreriagent 
 class LibreriaAgent:
     def __init__(self, nombre):
         db.init_db()

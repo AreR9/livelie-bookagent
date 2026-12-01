@@ -1,6 +1,7 @@
 import os
 
 
+# abre el archivo .env saca las claves secretas que estan ahi y las guarda en la compu sin usar librerias extra
 def load_dotenv():
 	"""Load values from a project .env file without an external dependency."""
 	env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
